@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <cstdlib>
 #include <vector>
 
 #include "core/Compat.h"
@@ -110,7 +111,23 @@ bool AudioReceiver::open(int type, const char *audioType,
   s->stream = (type == 101 || at != "media")
                   ? openentune::ipc::AudioStreamGuidance
                   : openentune::ipc::AudioStreamMedia;
-  if (s->inRate != 48000) {
+  const char *test = std::getenv("OE_TACOMA_MEDIA");
+  const bool tacoma = test && std::strcmp(test, "1") == 0 &&
+      s->stream == openentune::ipc::AudioStreamMedia && s->channels == 2;
+  if (tacoma) {
+    s->outRate = 44100;
+    if (s->inRate != s->outRate) {
+      if (hqrs_init(&s->resampler, (unsigned)s->inRate,
+                    (unsigned)s->outRate) == 0) {
+        s->useResampler = true;
+      } else {
+        // Keep the actual input rate if conversion is unavailable.
+        s->outRate = s->inRate;
+        cpLog("CP_MEDIA: resampler unavailable; keeping %d Hz", s->inRate);
+      }
+    }
+    cpLog("CP_MEDIA: input=%d output=%d stereo", s->inRate, s->outRate);
+  } else if (s->inRate != 48000) {
     if (hqrs_init(&s->resampler, (unsigned)s->inRate, 48000) == 0)
       s->useResampler = true;
   }

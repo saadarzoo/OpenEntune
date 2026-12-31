@@ -47,4 +47,30 @@ cp "$OPENENTUNE_BUILD/cp-app/cp-app.stripped" dist/cp-app
 "$CROSS-gcc" -std=gnu99 -O2 -include stddef.h -mcpu=cortex-a15 -mfpu=neon-vfpv4 -mfloat-abi=softfp \
     -o dist/snd-probe tools/snd_probe.c -L"$QNX_TARGET/armle-v7/lib" -l:libasound.so.2 -lm
 "$CROSS-strip" dist/snd-probe
-(cd dist && sha256sum cp-app snd-probe > SHA256SUMS && cat SHA256SUMS)
+# route-map: lists the sound devices (tools/route_map.c), opens none of them
+"$CROSS-gcc" -std=gnu99 -O2 -include stddef.h -mcpu=cortex-a15 -mfpu=neon-vfpv4 -mfloat-abi=softfp \
+    -o dist/route-map tools/route_map.c -L"$QNX_TARGET/armle-v7/lib" -l:libasound.so.2
+"$CROSS-strip" dist/route-map
+
+# openentuned.  Link-time stand-in for the QNX Screen library: only the public
+# function names this project calls; the unit's own library is used at run time.
+command -v git >/dev/null || { apt-get update; apt-get install -y --no-install-recommends git; }
+command -v make >/dev/null || { apt-get update; apt-get install -y --no-install-recommends make; }
+mkdir -p "$OPENENTUNE_PREFIX/lib" "$OPENENTUNE_BUILD/screen-names"
+grep -ohE '\bscreen_[a-z0-9_]+ *\(' targets/entune-2.0/platform/*.cpp targets/entune-2.0/*.c |
+    tr -d ' (' | sort -u | sed 's/.*/int &(void) { return -1; }/' > "$OPENENTUNE_BUILD/screen-names/s.c"
+"$CC" -shared -fPIC -Wl,-soname,libscreen.so.1 -o "$OPENENTUNE_PREFIX/lib/libscreen.so" \
+    "$OPENENTUNE_BUILD/screen-names/s.c"
+
+AVC=$OPENENTUNE_TP/libavc
+AVC_COMMIT=bf205b2249025635ce25384370bc54c6b4385600
+if [ ! -f "$AVC/decoder/ih264d_api.c" ]; then
+    git clone --depth 1 --branch android-13.0.0_r1 \
+        https://android.googlesource.com/platform/external/libavc "$AVC"
+    test "$(git -C "$AVC" rev-parse HEAD)" = "$AVC_COMMIT"
+    patch -d "$AVC" -p1 < "$ROOT/libs/patches/libavc-qnx-armv7-unaligned-neon.patch"
+fi
+sh scripts/build-libavc.sh
+sh scripts/build-platform.sh
+cp "$OPENENTUNE_BUILD/platform/openentuned.stripped" dist/openentuned
+(cd dist && sha256sum cp-app snd-probe route-map openentuned > SHA256SUMS && cat SHA256SUMS)

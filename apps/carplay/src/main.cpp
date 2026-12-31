@@ -107,7 +107,7 @@ int main(int argc, char **argv) {
   }
 
   openentune::carplay::cpLog(
-      "cp-app community test build 3 (newer iPhones), on OpenEntune v0.1.3");
+      "cp-app community test build 4 (sound test) (newer iPhones), on OpenEntune v0.1.3");
 
   openentune::carplay::PlatformBridge platform;
   openentune::carplay::Session session(platform);

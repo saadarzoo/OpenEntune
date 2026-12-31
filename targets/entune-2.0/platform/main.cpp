@@ -43,6 +43,8 @@
 #include "openentune/Logging.h"
 #include "acua_input.h"
 #include "audio_output.h"
+#include <cstdlib>
+#include <cstring>
 #include "mic_capture.h"
 #include "platform_log.h"
 #include "selector.h"
@@ -1594,6 +1596,11 @@ class Server {
         if (!*slot) {
           const char *tag =
               hdr.stream == AudioStreamGuidance ? "guidance" : "audio";
+          const char *test = std::getenv("OE_TACOMA_MEDIA");
+          if (test && std::strcmp(test, "1") == 0 && conn->appId == "cp-app" &&
+              hdr.stream == AudioStreamMedia) {
+            tag = "CP_MEDIA";
+          }
           *slot = std::make_unique<AudioOutput>(
               tag, AudioFormat{(int)hdr.rate, (int)hdr.channels});
         }

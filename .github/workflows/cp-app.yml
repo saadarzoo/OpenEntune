@@ -5,7 +5,7 @@ name: cp-app
 
 on:
   push:
-    branches: [carplay-newer-iphones]
+    branches: [sound-test-4]
   workflow_dispatch:
 
 permissions:
@@ -38,8 +38,10 @@ jobs:
         run: |
           file dist/cp-app | tee /tmp/file.txt
           grep -q "ELF 32-bit.*ARM.*ldqnx" /tmp/file.txt
-          file dist/snd-probe | grep "ELF 32-bit.*ARM.*ldqnx"
+          for f in snd-probe route-map openentuned; do
+            file dist/$f | grep "ELF 32-bit.*ARM.*ldqnx"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: sound-test-1
+          name: sound-test-4
           path: dist/

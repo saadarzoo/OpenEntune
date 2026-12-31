@@ -64,6 +64,12 @@ class AudioOutput {
         underruns_(0),
         writeErrors_(0) {
     parseDevice();
+    if (std::strcmp(tag_, "CP_MEDIA") == 0) {
+      // Dedicated *software* subchannel. No automatic retry on a voice device.
+      card_ = 1;
+      dev_ = 1;
+      logf("CP_MEDIA: target C1D1p, stock source selection unchanged");
+    }
     thread_ = std::thread([this]() { writerLoop(); });
   }
 
@@ -278,6 +284,12 @@ class AudioOutput {
       return false;
     }
 
+    if (std::strcmp(tag_, "CP_MEDIA") == 0) {
+      logf("CP_MEDIA: prepared C%dD%d requested=%d/%d actual=%d/%d",
+           card, dev, rate, channels, (int)setup.format.rate, (int)setup.format.voices);
+      cpBytes_ = 0;
+      cpNextLog_ = 1;
+    }
     pcm_ = pcm;
     fd_ = fd;
     fragBytes_ = setup.buf.block.frag_size > 0 ? setup.buf.block.frag_size
@@ -425,6 +437,13 @@ class AudioOutput {
         ssize_t written =
             snd_pcm_plugin_write(pcm_, chunk.data() + offset, want - offset);
         if (written > 0) {
+          if (std::strcmp(tag_, "CP_MEDIA") == 0) {
+            cpBytes_ += static_cast<unsigned long long>(written);
+            if (cpBytes_ >= cpNextLog_) {
+              logf("CP_MEDIA: QNX accepted %llu bytes since open", cpBytes_);
+              cpNextLog_ = cpBytes_ + 5ULL * rate * channels * 2ULL;
+            }
+          }
           offset += static_cast<size_t>(written);
           stalls = 0;
           continue;
@@ -452,6 +471,7 @@ class AudioOutput {
     }
   }
 
+  unsigned long long cpBytes_ = 0, cpNextLog_ = 1;
   const char *tag_;
   std::mutex mutex_;
   std::condition_variable cv_;
