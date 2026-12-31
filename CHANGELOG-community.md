@@ -1,7 +1,31 @@
 # Community changelog: wired CarPlay on newer iPhones
 
-**Status (2026-12-31): CarPlay runs on an iPhone 17 Pro Max with iOS 27.3.1 and is usable day to day: picture and
-controls over USB, sound and microphone over the unit's own Bluetooth. Built-in CarPlay sound is not solved yet.**
+**Status (2026-12-31): installed on the radio and in daily use. CarPlay starts from the unit itself with an
+iPhone 17 Pro Max on iOS 27.3.1, with no USB stick and no hub: picture over USB, sound and microphone over the
+unit's own Bluetooth. Built-in CarPlay sound is not solved yet.**
+
+**Step-by-step guide: [docs/guide-newer-iphones.md](docs/guide-newer-iphones.md).**
+The CarPlay change alone, on top of v0.1.4, is in the branch
+[`iphone-ncm-notify`](https://github.com/saadarzoo/OpenEntune/tree/iphone-ncm-notify).
+
+## Installed on the radio (2026-12-31)
+
+Radio 86100-04160, firmware 0167, OpenEntune v0.1.4 with this branch's `cp-app` (test build 3).
+
+- The v0.1.4 installer could not run at first: slot 1 held the older stock firmware, slot 2 the new one, and
+  ROOT had 61 MB free. A file left by the stock updater, `/fs/sd0/VUPDATA_RESUME.BIN` (168,557,821 bytes), took
+  the space.
+- Route that worked: back up both slots; copy that file to the USB drive and delete it from the unit
+  (`HfofshbSnnk.cleanup.ti.sh`), 222 MB free afterwards; **Restore Passive Slot** with the PROG2 backup, which
+  made both slots identical stock; then **Install**, which completed.
+- After a reboot with no USB drive, CarPlay comes up with the iPhone on the truck's own USB port.
+- With the radio on Bluetooth audio: music from all speakers, Siri, Apple Maps, volume knob, and next/previous
+  track from the steering wheel all work.
+- Backup camera shows in reverse; CarPlay is back at once in drive.
+- A call that the iPhone puts on its CarPlay audio route has no working microphone. With the phone's audio
+  route on the truck's Bluetooth the call is normal.
+- No volume bar over CarPlay. CarPlay is not a source in the radio's source list.
+- Whether touch on the CarPlay screen works has still not been confirmed here.
 
 A branch of [OpenEntune](https://github.com/ColtB45/OpenEntune) by ColtB45, starting from v0.1.3 (`d852810`).
 v0.1.4 (`c8ce0d2`) was merged in on 2026-12-31; it changes no file this branch changes.
