@@ -3,6 +3,7 @@
 **Status: CarPlay runs on an iPhone 17 Pro Max with iOS 27.3.1. Sound and microphone do not work yet.**
 
 A branch of [OpenEntune](https://github.com/ColtB45/OpenEntune) by ColtB45, starting from v0.1.3 (`d852810`).
+v0.1.4 (`c8ce0d2`) was merged in on 2026-12-31; it changes no file this branch changes.
 It is offered back to the project: take all of it, or any part. License unchanged, GPL-3.0-only. The CarPlay code
 this changes comes from nbt_carplay by Valentin Radu; all existing notices stay as they are.
 
