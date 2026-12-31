@@ -25,6 +25,29 @@ dev 1 eight times), for 10 minutes, and logs what each device accepted. Started 
 `sloginfo` every 30 s, so that what the unit changes when a source is selected can be seen. The listener switches
 between the unit's sources and counts the beeps: that shows which device reaches the speakers, and with which source.
 
+### Sound test 1, result on the radio (2026-12-31, 86100-04160, non-JBL)
+
+All 4 cards are `mcasp_card`, each with dev 0 (PCM 0) and dev 1 (SW MIX PCM).
+
+| Card | Hardware | Takes samples | Heard |
+| :--- | :--- | :--- | :--- |
+| 0 | ? | never (`mcasp_trigger: tx serializer not enabled`) | no |
+| 1 | 44.1 kHz stereo | yes, unless the stock player holds it | **never** (FM, AM, AUX, USB, BT audio, BT call, voice prompt) |
+| 2 | 8 kHz mono | never | no |
+| 3 | 44.1 kHz stereo | yes | **only while the unit's own voice prompts play** |
+
+- The stock media player (`io-media-generic`) writes to `/dev/snd/pcmC1D0p` at 44.1 kHz with `mixerC1D0`. While it
+  holds the device, `snd_pcm_plugin_params` on card 1 dev 0 and dev 1 fails with `why_failed 10` (NO_CHANNEL).
+- The unit's voice prompts are 22050 Hz mono streams that show up as a "PCM Subchannel" group on **card 3**. In both
+  windows in which they ran, the beeps of card 3 dev 0 and dev 1 were heard, and those of card 1 were not.
+- So on this unit the path OpenEntune plays on (card 1 dev 1) is the media player's card, not the voice prompts',
+  and no source that was tried lets it through.
+- `libacua.so` exports `VGuide_*` (Register, Play, PlayLoop, Stop, TTSRegister, ...), `VoiceTransfer_*` (Register,
+  Play, Pause, Restart, Stop) and `DSPMNG_*` next to the `VoiceIn_*` / `ECNR_*` already used for the microphone.
+  Which of them opens the voice channel for an outside stream is not known yet.
+
+Test launcher `HfofshbSnnk.card3.ti.sh` sets `AA_AUDIO_DEVICE=3,1`, to hear CarPlay while a voice prompt plays.
+
 ### Open problems
 
 - **No sound from the speakers** (non-JBL Tacoma). Media and call audio arrive, card 1 dev 1 opens at 48 kHz with no
