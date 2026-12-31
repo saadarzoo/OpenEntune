@@ -80,7 +80,11 @@ g++ -O2 -std=c++17 $INC -o "$OUT/test_media" "$TESTS/test_media.cpp" \
     "$SRC/media/video/H264.cpp" "$SRC/media/mic/MicSender.cpp" "$SRC/util/Log.cpp" \
     "$OUT/Compat.o" "$OUT/Crypto.o" "$OUT/NetPosix.o" "$OUT/AudioFormat.o" $COMMON
 
+gcc -O2 -std=gnu99 -w -include stddef.h -DSA_RESTART=0 -I"$TESTS/usb_stub" $INC -o "$OUT/test_usb_host" \
+    "$TESTS/test_usb_host.c" "$OUT/Compat.o" "$OUT/Crypto.o" $COMMON
+
 echo "==> running non-network tests"
+"$OUT/test_usb_host"
 "$OUT/test_bplist"
 "$OUT/test_crypto"
 "$OUT/test_media"

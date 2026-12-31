@@ -1,0 +1,38 @@
+# Builds cp-app (wired CarPlay) alone and offers it as a download.
+# The QNX toolchain image is built from luka-dev/qnx65-armv7-toolchain on the
+# runner each time and is not published.
+name: cp-app
+
+on:
+  push:
+    branches: [carplay-newer-iphones]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: luka-dev/qnx65-armv7-toolchain
+          ref: 9c5340ad73a6f9b757ea6a169040179dfc633f68
+          path: .toolchain
+      - name: Build the QNX 6.5 GCC 8.5 image
+        run: sh .toolchain/host-scripts/qnx-run.sh build 8.5
+      - name: Build cp-app
+        run: |
+          docker run --rm --platform=linux/amd64 -v "$PWD":/src \
+            qnx65-armv7-toolchain:8.5 sh scripts/build-cp-app-only.sh
+      - name: Check that it is a QNX ARM program
+        run: |
+          file dist/cp-app | tee dist/file.txt
+          grep -q "ELF 32-bit.*ARM.*ldqnx" dist/file.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cp-app-test-build-1
+          path: dist/

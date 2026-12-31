@@ -45,6 +45,8 @@ typedef int (*ncm_send_fn)(void *ctx, const unsigned char *block, unsigned n);
 int ncm_start(const unsigned char mac[6], unsigned packet, ncm_send_fn send,
               void *ctx);
 void ncm_input(const unsigned char *data, unsigned n);
+/* Ethernet frames from / to the iPhone since ncm_start() */
+void ncm_counts(unsigned long long *in, unsigned long long *out);
 const char *ncm_address(void);
 void ncm_pcap(const char *path);
 

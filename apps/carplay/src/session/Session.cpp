@@ -20,6 +20,7 @@
 #include "media/mic/MicSender.hpp"
 #include "media/video/VideoReceiver.hpp"
 #include "mfi/MfiChip.h"
+#include "net/Net.h"
 #include "openentune/IpcProtocol.hpp"
 #include "platform/PlatformBridge.hpp"
 #include "transport/UsbLink.hpp"
@@ -36,6 +37,48 @@ int iap2WriteThunk(void *ctx, const unsigned char *b, unsigned n) {
 
 int iap2ReadThunk(void *ctx, unsigned char *b, unsigned n, unsigned ms) {
   return stream_read_some(static_cast<struct stream *>(ctx), b, n, ms);
+}
+
+/* How long the iPhone gets to connect after a CarPlayStartSession.  Above the
+ * 60 s after which openentuned counts a cp-app run as stable, so a restart
+ * here is not one of its "failed early" six. */
+constexpr long long kConnectWaitMs = 60000;
+
+struct ConnectWait {
+  UsbLink *link;
+  bool connected;
+  bool told;
+};
+
+/* The iPhone took CarPlayStartSession but may never open the AirPlay
+ * connection.  Without one frame from it its network link never came up: end
+ * the session and let the next one try the other USB configuration.  With
+ * frames the link works, so only say so and go on waiting. */
+int connectWaitThunk(void *ctx, long long ms) {
+  auto *w = static_cast<ConnectWait *>(ctx);
+  if (w->connected) return 0;
+  if (airplay_active()) {
+    w->connected = true;
+    return 0;
+  }
+  if (ms < kConnectWaitMs) return 0;
+  unsigned long long in = 0, out = 0;
+  ncm_counts(&in, &out);
+  if (in != 0) {
+    if (!w->told)
+      cpLog("CarPlay: the iPhone's network link works (%llu frames in, %llu "
+            "out) but it has not connected after %lld s",
+            in, out, ms / 1000);
+    w->told = true;
+    return 0;
+  }
+  const unsigned next = w->link->otherConfig();
+  cpLog("CarPlay: no network frame from the iPhone %lld s after "
+        "CarPlayStartSession (%llu sent) in USB configuration %u; next try: "
+        "configuration %u",
+        ms / 1000, out, w->link->config(), next ? next : w->link->config());
+  if (next) usb_prefer_config(next);
+  return 1;
 }
 
 }  // namespace
@@ -258,6 +301,9 @@ int Session::run(std::atomic<bool> &stop) {
     cp.ncm_interface = link.ncmInterface();
     cp.right_hand_drive = g_opt.right_hand_drive;
     cp.touch_screen = 1;
+    ConnectWait wait{&link, false, false};
+    cp.waiting = &connectWaitThunk;
+    cp.waiting_ctx = &wait;
     cpLogv("CarPlay USB session: address=%s mux_packet=%u ncm_if=%u",
           cp.address ? cp.address : "?", link.muxPacketSize(),
           link.ncmInterface());

@@ -215,7 +215,7 @@ struct link {
     unsigned inn;
     unsigned sent_seq, last_rx, synced, peer_maxlen, peer_acks, peer_window;
     unsigned acked, syn_sent, normal;
-    long long syn_at;
+    long long syn_at, start_at;
     unsigned char csm[140000];
     unsigned csmn;
     unsigned char frame[70000], msg[70000];
@@ -323,6 +323,7 @@ static void carplay_start(struct link *l) {
         l->cp->mac ? l->cp->mac : "?");
     csm_send(l, 0x4301, b, (unsigned)n);
     l->carplay_sent = 1;
+    l->start_at = ms_now();
     g_carplay_started = 1;
     cp_step(14, "CarPlay: waiting for the iPhone to connect");
 }
@@ -535,6 +536,7 @@ int iap2_run(const struct iap2_io *io, const struct iap2_carplay *cp, int mode) 
     static const unsigned char marker[6] = {0xff, 0x55, 0x02, 0x00, 0xee, 0x10};
     struct link *l;
     long long last_poll;
+    int stalled = 0;
     if (!io || !cp || !io->write || !io->read) return -1;
     l = (struct link *)calloc(1, sizeof(*l));
     if (!l) return -1;
@@ -572,7 +574,14 @@ int iap2_run(const struct iap2_io *io, const struct iap2_carplay *cp, int mode) 
             ms_now() - l->syn_at > 5000) {
             send_syn(l);
         }
-        if (ms_now() - last_poll > 1000) last_poll = ms_now();
+        if (ms_now() - last_poll > 1000) {
+            last_poll = ms_now();
+            if (l->carplay_sent && cp->waiting &&
+                cp->waiting(cp->waiting_ctx, last_poll - l->start_at)) {
+                stalled = 1;
+                break;
+            }
+        }
     }
     g_stop_link = 1;
     if (l->authenticated && l->carplay_sent) {
@@ -580,7 +589,7 @@ int iap2_run(const struct iap2_io *io, const struct iap2_carplay *cp, int mode) 
          * iPhone still needs iAP2 would also drop the carkit TLS stream. */
     }
     {
-        const int ok = l->authenticated && !l->failed;
+        const int ok = l->authenticated && !l->failed && !stalled;
         sayv("%s: link over%s", l->name, ok ? "" : " (failed)");
         free(l);
         return ok ? 0 : -1;

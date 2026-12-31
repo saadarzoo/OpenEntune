@@ -618,12 +618,36 @@ static int prepare_ipod_config(struct usb* u, struct usbd_device** devp,
     return 0;
 }
 
-/* the highest configuration with the multiplexor and NCM: its number, the multiplexor's interface, the first NCM
- * function's control and data interfaces */
+/* the configuration usb_prefer_config() asked for, 0: none */
+static unsigned preferred_config(void)
+{
+    char t[8];
+    const int n = file_read(USB_CFG_FLAG, t, sizeof(t) - 1);
+    if (n <= 0)
+        return 0;
+    t[n] = 0;
+    return (unsigned)atoi(t);
+}
+
+void usb_prefer_config(unsigned cfg)
+{
+    char t[8];
+    if (!cfg) {
+        flag_clear(USB_CFG_FLAG);
+        return;
+    }
+    snprintf(t, sizeof(t), "%u", cfg & 0xff);
+    flag_set(USB_CFG_FLAG, t);
+}
+
+/* the highest configuration with the multiplexor and NCM, or the preferred one if it has both: its number, the
+ * multiplexor's interface, the first NCM function's control and data interfaces */
 static int find_carplay(struct usb* u, struct usbd_device* dev)
 {
     struct usbd_desc_node* node;
+    const unsigned want = preferred_config();
     unsigned cfg, ifc, found = 0;
+    u->other_cfg = 0;
     for (cfg = 1; cfg <= 16; ++cfg) {
         unsigned mux = 99, ctrl = 99, data = 99;
         if (!usbd_configuration_descriptor(dev, (unsigned char)cfg, &node))
@@ -640,6 +664,12 @@ static int find_carplay(struct usb* u, struct usbd_device* dev)
                 data = ifc;
         }
         if (mux != 99 && ctrl != 99 && data != 99) {
+            say("usb: configuration %u has CarPlay's interfaces: mux %u, NCM %u/%u", cfg, mux, ctrl, data);
+            if (found && u->cfg == want) {   /* the preferred one stays */
+                u->other_cfg = cfg;
+                continue;
+            }
+            u->other_cfg = found ? u->cfg : 0;
             u->cfg = cfg;
             u->mux_ifc = mux;
             u->ncm_ctrl = ctrl;
@@ -701,9 +731,9 @@ static int open_bulk(struct usbd_device* dev, unsigned cfg, unsigned ifc, unsign
     return p_in->urb && p_out->urb && p_in->buf && p_out->buf ? 0 : -1;
 }
 
-/* a class request to the NCM control interface (bmRequestType a1 in / 21 out) on the default pipe: bytes moved, -1 */
-static int ncm_request(struct usbd_device* dev, int in, unsigned request, unsigned value, unsigned index,
-                       unsigned char* data, unsigned n)
+/* a control request (type: bmRequestType) on the default pipe: bytes moved, -1 */
+static int control_request(struct usbd_device* dev, int in, unsigned type, unsigned request, unsigned value,
+                           unsigned index, unsigned char* data, unsigned n)
 {
     struct usbd_desc_node* node;
     usbd_descriptors_t* d = usbd_parse_descriptors(dev, 0, USB_DESC_DEVICE, 0, &node);
@@ -717,7 +747,7 @@ static int ncm_request(struct usbd_device* dev, int in, unsigned request, unsign
     if (!in && n)
         memcpy(buf, data, n);
     usbd_setup_vendor(urb, in ? URB_DIR_IN | URB_SHORT_XFER_OK : URB_DIR_OUT, (unsigned short)request,
-                      in ? 0xa1 : 0x21, (unsigned short)value, (unsigned short)index, buf, n);
+                      (unsigned short)type, (unsigned short)value, (unsigned short)index, buf, n);
     rc = usbd_io(urb, pipe, 0, 0, 1000);
     usbd_urb_status(urb, &status, &actual);
     if (rc == EOK) {
@@ -725,7 +755,7 @@ static int ncm_request(struct usbd_device* dev, int in, unsigned request, unsign
             memcpy(data, buf, actual);
         rc = (int)actual;
     } else {
-        say("usb: NCM request %02x: %s, status %08x", request, strerror(rc), (unsigned)status);
+        say("usb: request %02x/%02x: %s, status %08x", type, request, strerror(rc), (unsigned)status);
         rc = -1;
     }
 out:
@@ -736,6 +766,39 @@ out:
     if (buf)
         usbd_free(buf);
     return rc;
+}
+
+/* a class request to the NCM control interface (bmRequestType a1 in / 21 out) */
+static int ncm_request(struct usbd_device* dev, int in, unsigned request, unsigned value, unsigned index,
+                       unsigned char* data, unsigned n)
+{
+    return control_request(dev, in, in ? 0xa1 : 0x21, request, value, index, data, n);
+}
+
+/* The iPhone brings its NCM network interface up when the data interface goes to alternate setting 1. Seen on an
+ * iPhone 17 Pro Max, iOS 27.3.1, with an Entune 86100-04160 (0167), 2026-12-30: pairing, iAP2 and CarPlayStartSession
+ * all succeeded, but its en2 never became active and airplayd said "USB eligible: N (No Network Interface)". So the
+ * iPhone is asked which setting it is at (GET_INTERFACE), and if that is not ours it gets a SET_INTERFACE of our own.
+ * Only before the first transfer: SET_INTERFACE resets the endpoints' data toggles. */
+static void ncm_check_alternate(struct usb* u)
+{
+    unsigned char at = 0xff;
+    int n = control_request(u->ncm_dev, 1, 0x81, 0x0a, 0, u->ncm_data, &at, 1);
+    if (n == 1 && at == u->ncm_alt) {
+        say("usb: the iPhone's NCM data interface %u is at alternate %u", u->ncm_data, at);
+        return;
+    }
+    if (n == 1)
+        say("usb: the iPhone's NCM data interface %u is at alternate %u, not %u: SET_INTERFACE", u->ncm_data, at,
+            u->ncm_alt);
+    else
+        say("usb: the iPhone did not say its NCM alternate: SET_INTERFACE");
+    n = control_request(u->ncm_dev, 0, 0x01, 0x0b, u->ncm_alt, u->ncm_data, 0, 0);
+    at = 0xff;
+    if (control_request(u->ncm_dev, 1, 0x81, 0x0a, 0, u->ncm_data, &at, 1) == 1)
+        say("usb: SET_INTERFACE %s, now at alternate %u", n < 0 ? "failed" : "done", at);
+    else
+        say("usb: SET_INTERFACE %s", n < 0 ? "failed" : "done");
 }
 
 /* NTB parameters (GET_NTB_PARAMETERS 80) logged; the largest NTB the iPhone sends set to 16384 (SET_NTB_INPUT_SIZE
@@ -830,10 +893,11 @@ static int ncm_open(struct usb* u)
     u->ncm_alt = 1;
     rc = usbd_select_interface(u->ncm_dev, (unsigned char)u->ncm_data, (unsigned char)u->ncm_alt);
     if (rc != EOK) {
-        sayv("usb: NCM data interface %u alternate %u: %s", u->ncm_data, u->ncm_alt,
+        say("usb: NCM data interface %u alternate %u: %s", u->ncm_data, u->ncm_alt,
             strerror(rc));
         return -1;
     }
+    ncm_check_alternate(u);
     if (open_bulk(u->ncm_dev, u->cfg, u->ncm_data, u->ncm_alt, &u->ncm_in, &u->ncm_out, u->ntb_in + 2048))
         return -1;
     if (!u->have_mac) {   /* our own, locally administered */

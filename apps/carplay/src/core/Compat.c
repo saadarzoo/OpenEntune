@@ -43,6 +43,23 @@ void cp_request_stop(void) { g_stop = 1; }
 
 static pthread_mutex_t g_log = PTHREAD_MUTEX_INITIALIZER;
 
+/* The pairing lives next to the installed payload. Run from USB that folder does not exist (only its last level is
+ * ever created), so nothing was kept and every restart of cp-app was a new car that asked for "Trust" again. Then it
+ * is kept in /tmp instead: until the unit reboots, and without writing to the unit's storage. */
+static void state_dir_init(void) {
+    struct stat st;
+    char parent[320], *slash;
+    if (!g_opt.state_dir ||
+        snprintf(parent, sizeof(parent), "%s", g_opt.state_dir) >= (int)sizeof(parent))
+        return;
+    slash = strrchr(parent, '/');
+    if (!slash || slash == parent) return;
+    *slash = 0;
+    if (stat(parent, &st) == 0 && S_ISDIR(st.st_mode)) return;
+    g_opt.state_dir = "/tmp/openentune-carplay";
+    sayi("state: %s is not there, pairing kept in %s until reboot", parent, g_opt.state_dir);
+}
+
 void cpCompatInit(void) {
     if (g_opt.width <= 0) g_opt.width = 800;
     if (g_opt.height <= 0) g_opt.height = 480;
@@ -53,6 +70,7 @@ void cpCompatInit(void) {
     if (g_opt.height_mm <= 0) g_opt.height_mm = 101;
     if (g_opt.car_name[0] == '\0')
         strcpy(g_opt.car_name, "OpenEntune");
+    state_dir_init();
 }
 
 static void say_va(const char *fmt, va_list ap) {

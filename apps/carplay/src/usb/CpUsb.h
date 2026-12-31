@@ -38,6 +38,7 @@ struct usb {
     struct usbd_device *mux_dev, *ncm_dev, *ncm_ctrl_dev;
     struct usb_pipe mux_in, mux_out, ncm_in, ncm_out, ncm_int;
     unsigned cfg, mux_ifc, ncm_ctrl, ncm_data, ncm_alt;
+    unsigned other_cfg;   /* another configuration with the multiplexor and NCM (0: none) */
     unsigned ntb_in;   /* the largest NTB the iPhone sends us (our read size) */
     int have_int;      /* ncm_int: the NCM function's notifications */
     unsigned char mac[6];
@@ -65,6 +66,10 @@ static inline unsigned usb_fs_read(unsigned packet, unsigned n)
 int usb_open(struct usb* u, unsigned wait_s);   /* the iPhone in its CarPlay configuration, pipes open */
 /* one transfer (the pipe's status in p->status): out = data sent; in = up to n bytes into data; *actual: bytes moved. 0 = done, ETIMEDOUT, other */
 int usb_xfer(struct usb_pipe* p, void* data, unsigned n, unsigned ms, unsigned* actual);
+/* The configuration the next usb_open() prefers, kept in /tmp across cp-app restarts until the unit reboots
+ * (0: back to the highest one). */
+#define USB_CFG_FLAG "/tmp/openentune-cp-usbcfg"
+void usb_prefer_config(unsigned cfg);
 int usb_gone(void);                             /* the iPhone was unplugged */
 void usb_close(struct usb* u);
 

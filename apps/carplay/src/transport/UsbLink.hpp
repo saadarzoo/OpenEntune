@@ -36,6 +36,8 @@ class UsbLink {
   bool gone() const;
   std::string macString() const;
   unsigned ncmInterface() const { return usb_.ncm_ctrl; }
+  unsigned config() const { return usb_.cfg; }
+  unsigned otherConfig() const { return usb_.other_cfg; }
   unsigned muxPacketSize() const { return usb_.mux_out.packet; }
 
  private:

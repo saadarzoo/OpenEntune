@@ -106,6 +106,12 @@ int main(int argc, char **argv) {
     return rc == 0 ? 0 : 1;
   }
 
+  /* stdout is a pipe or a file here: without this nothing is seen of a run
+   * until it ends, and nothing at all of one that is killed. */
+  std::setvbuf(stdout, nullptr, _IOLBF, 0);
+  openentune::carplay::cpLog(
+      "cp-app community test build 1 (newer iPhones), on OpenEntune v0.1.3");
+
   openentune::carplay::PlatformBridge platform;
   openentune::carplay::Session session(platform);
   return session.run(g_stopSignal);
