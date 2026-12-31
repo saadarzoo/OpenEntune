@@ -3,6 +3,7 @@
  */
 #include "transport/UsbLink.hpp"
 
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 
@@ -41,6 +42,11 @@ bool UsbLink::startNcm() {
     cpLog("ncm: net_init failed");
     return false;
   }
+  /* Until the iPhone opens its network link it takes nothing from us.  The
+   * first frame waits in the stack for that instead of being aborted. */
+  usb_.ncm_out.patient = 1;
+  if (usb_.have_int)
+    ncmNotify_ = std::thread([this]() { ncmNotifyLoop(); });
   if (ncm_start(usb_.mac, usb_.ncm_out.packet, &UsbLink::ncmSendThunk, this) !=
       0) {
     cpLog("ncm: start failed");
@@ -54,6 +60,10 @@ bool UsbLink::startNcm() {
 void UsbLink::close() {
   closing_.store(true);
   if (ncmRx_.joinable()) ncmRx_.join();
+  if (ncmNotify_.joinable()) ncmNotify_.join();
+  /* ncm's sender thread is not ours to join: it must be out of usb_ before
+   * that is cleared. */
+  for (int i = 0; i < 300 && sending_.load() > 0; ++i) sleep_ms(10);
   if (opened_.load() || usb_.conn != nullptr) {
     usb_close(&usb_);
     std::memset(&usb_, 0, sizeof(usb_));
@@ -99,15 +109,55 @@ int UsbLink::ncmSendThunk(void *ctx, const unsigned char *block, unsigned n) {
 }
 
 int UsbLink::ncmSend(const unsigned char *block, unsigned n) {
+  struct Busy {
+    std::atomic<int> &n;
+    explicit Busy(std::atomic<int> &c) : n(c) { ++n; }
+    ~Busy() { --n; }
+  } busy(sending_);
   unsigned actual = 0;
-  const int rc = usb_xfer(&usb_.ncm_out, const_cast<unsigned char *>(block), n,
-                          1000, &actual);
+  int rc;
+  do {
+    if (closing_.load()) return -1;
+    rc = usb_xfer(&usb_.ncm_out, const_cast<unsigned char *>(block), n,
+                  usb_.ncm_out.patient ? 250 : 1000, &actual);
+  } while (rc == EAGAIN && !g_stop && !usb_gone());
+  if (rc == EAGAIN) return -1; /* usb_close() ends the transfer */
+  if (rc == 0 && actual == n) usb_.ncm_out.patient = 0;
   if (rc != 0 || actual != n) {
     cpLog("ncm: send of %u bytes failed: rc=%d status=0x%08x sent=%u", n, rc,
           usb_.ncm_out.status, actual);
     return -1;
   }
   return 0;
+}
+
+/* The NCM function's notifications (CDC 1.2, 6.3).  A read is always waiting
+ * with the stack: an iPhone may hold its network link back until the host has
+ * taken them.  They were never read here before; upstream's nbt_carplay does. */
+void UsbLink::ncmNotifyLoop() {
+  unsigned char b[64];
+  unsigned count = 0, errors = 0;
+  while (!closing_.load() && !g_stop && !usb_gone()) {
+    unsigned actual = 0;
+    const int rc = usb_xfer(&usb_.ncm_int, b, sizeof(b), 1000, &actual);
+    if (actual >= 8 && b[1] == 0x00) {
+      cpLog("ncm: the iPhone says: network %s",
+            b[2] ? "connected" : "disconnected");
+    } else if (actual >= 16 && b[1] == 0x2a) {
+      const unsigned down = b[8] | b[9] << 8 | b[10] << 16 |
+                            static_cast<unsigned>(b[11]) << 24;
+      if (count < 10) cpLog("ncm: the iPhone says: speed %u bit/s", down);
+    } else if (actual > 0) {
+      if (count < 10)
+        cpLog("ncm: notification %02x %02x, %u bytes", b[0],
+              actual > 1 ? b[1] : 0, actual);
+    } else if (rc != 0 && rc != ETIMEDOUT) {
+      if (errors++ < 3) cpLog("ncm: notifications: %s", std::strerror(rc));
+      sleep_ms(500);
+    }
+    if (actual > 0) ++count;
+  }
+  cpLog("ncm: %u notification(s) read", count);
 }
 
 void UsbLink::ncmReceiveLoop() {

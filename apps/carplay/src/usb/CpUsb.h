@@ -26,6 +26,7 @@ struct usb_pipe {
     unsigned max_in;       /* the most one read asks the stack for (0: size); see usb_fs_read */
     unsigned odd;          /* completions with an unexpected status, logged up to 5 */
     int in, interrupt;
+    int patient;   /* a write that times out stays with the stack too (usb_xfer: EAGAIN), the next call waits on */
     pthread_mutex_t m;
     pthread_cond_t c;
     int done;

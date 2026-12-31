@@ -4,7 +4,44 @@ A branch of [OpenEntune](https://github.com/ColtB45/OpenEntune) by ColtB45, star
 It is offered back to the project: take all of it, or any part. License unchanged, GPL-3.0-only. The CarPlay code
 this changes comes from nbt_carplay by Valentin Radu; all existing notices stay as they are.
 
-## Test build 1 (2026-12-30) - NOT YET TESTED ON A RADIO
+## Test build 2 (2026-12-30) - NOT YET TESTED ON A RADIO
+
+### Why
+
+Test build 1 on the radio (log of 2026-12-30) ruled out its own theory: the iPhone answers that its NCM data interface
+**is** at alternate setting 1. It was the same in configuration 6 and in configuration 5: CarPlayStartSession accepted,
+then no frame in, no frame out, for 60 s each.
+
+What is left: the iPhone does not read from the network pipe at all. One thing cp-app never did is read the NCM
+function's notifications. `CpUsb.c` opens that endpoint, but the thread that reads it in upstream's `nbt_carplay.c`
+(`ncm_notify`) was not carried over.
+
+DiPlay, a separate project, reports the same symptom (the iPhone keeps bulk OUT closed after
+CarPlayStartSession) and also came to suspect unread notifications (shihabal3amri/DiPlay pull requests 1463 and 962).
+Its author calls that an inference, and so is it here. Only the ideas were used, no code.
+
+### Changes in cp-app
+
+1. **Read the notifications** (`transport/UsbLink.cpp`). A read is always waiting; what the iPhone says
+   (connected / disconnected, speed) is logged.
+2. **Let the first frame wait** (`usb/CpUsb.c`, `transport/UsbLink.cpp`). It was aborted after 1 s; now it stays with
+   the USB stack until the iPhone reads it, which also shows exactly when the link opens.
+3. **Ask again if the link opens late** (`session/Session.cpp`). If it opened after CarPlayStartSession and nothing
+   came for 3 s, the request is sent once more.
+4. NCM parameters are logged. Host test: 3 more checks.
+
+### What to look for in the log
+
+| Line | Meaning |
+| :--- | :--- |
+| `the iPhone says: network connected` | the notifications are read, the link should open |
+| `ncm: first frame out` / `first frame in` | the network link works |
+| `ncm: 0 notification(s) read` | the iPhone sent none: the cause is elsewhere |
+
+## Test build 1 (2026-12-30) - tested on the radio, CarPlay did not start
+
+Confirmed working: the live log, pairing kept across a restart, the switch to configuration 5 after 60 s.
+Not needed on this iPhone: the explicit SET_INTERFACE (change 1).
 
 ### The problem
 
@@ -19,7 +56,7 @@ iPhone 17 Pro Max, iOS 27.3.1, through a USB-C hub (the truck has one port).
 
 So the USB network link between phone and radio never comes up.
 
-**Suspected, not proven:** the iPhone's NCM data interface is not really at alternate setting 1, although
+**Suspected then, ruled out since:** the iPhone's NCM data interface is not really at alternate setting 1, although
 `usbd_select_interface()` reports success. The hub and the newer iPhone are the two differences from the verified
 setup, and neither has been ruled out.
 
@@ -41,7 +78,7 @@ setup, and neither has been ruled out.
 
 - New `apps/carplay/tests/test_usb_host.c`: a pretend iPhone with configurations 5 and 6 (13 checks).
 - `scripts/test-cp-app.sh`: everything passes.
-- Not covered: the 60 s switch-over, and the real QNX USB stack.
+- Not covered: the real QNX USB stack.
 
 ### Build
 

@@ -47,6 +47,8 @@ int ncm_start(const unsigned char mac[6], unsigned packet, ncm_send_fn send,
 void ncm_input(const unsigned char *data, unsigned n);
 /* Ethernet frames from / to the iPhone since ncm_start() */
 void ncm_counts(unsigned long long *in, unsigned long long *out);
+/* ms_now() of the first frame that went either way (the link works from then on), 0: none yet */
+long long ncm_link_since(void);
 const char *ncm_address(void);
 void ncm_pcap(const char *path);
 

@@ -22,8 +22,8 @@ struct iap2_carplay {
     unsigned ncm_interface; /* NCM control interface number */
     int right_hand_drive;
     int touch_screen;       /* advertise an 800x480 capacitive display */
-    /* Called every loop round once CarPlayStartSession went out, with the ms since the latest one. Non-zero ends the
-     * link. May be NULL. */
+    /* Called every loop round once CarPlayStartSession went out, with the ms since the latest one. 1 ends the link,
+     * 2 sends CarPlayStartSession again, 0 goes on. May be NULL. */
     int (*waiting)(void *ctx, long long ms);
     void *waiting_ctx;
 };

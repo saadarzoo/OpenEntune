@@ -810,8 +810,12 @@ static void ncm_parameters(struct usb* u, struct usbd_device* dev)
     unsigned in_max = 0;
     const int n = ncm_request(dev, 1, 0x80, 0, u->ncm_ctrl, p, sizeof(p));
     u->ntb_in = 16384;
-    if (n >= 28)
+    if (n >= 28) {
         in_max = get32le(p + 4);
+        say("usb: NCM formats %04x, in: max %u; out: max %u, divisor %u, remainder %u, alignment %u, %u datagrams",
+            get16le(p + 2), in_max, get32le(p + 16), get16le(p + 20), get16le(p + 22), get16le(p + 24),
+            get16le(p + 26));
+    }
     else
         say("usb: no NCM parameters (%d bytes)", n);
     /* iPhone 17 Air, iOS 27.0.1 (F07, 2026-11-24): without a format chosen it sent blocks "ncmx" / "ncxr" (neither
@@ -825,7 +829,8 @@ static void ncm_parameters(struct usb* u, struct usbd_device* dev)
     (void)ncm_request(dev, 0, 0x86, 0, u->ncm_ctrl, v, 4);
 }
 
-/* the NCM control interface's interrupt endpoint (notifications), if it can be had: only read and logged */
+/* the NCM control interface's interrupt endpoint (notifications), if it can be had: read all the time and logged by
+ * UsbLink::ncmNotifyLoop */
 static void ncm_notifications(struct usb* u)
 {
     struct usbd_desc_node *in_node, *ep_node;
@@ -834,13 +839,17 @@ static void ncm_notifications(struct usb* u)
     if (!u->ncm_ctrl_dev)
         u->ncm_ctrl_dev = attach(u, 0, u->cfg, u->ncm_ctrl, 0);
     if (!u->ncm_ctrl_dev ||
-        !usbd_interface_descriptor(u->ncm_ctrl_dev, (unsigned char)u->cfg, (unsigned char)u->ncm_ctrl, 0, &in_node))
+        !usbd_interface_descriptor(u->ncm_ctrl_dev, (unsigned char)u->cfg, (unsigned char)u->ncm_ctrl, 0, &in_node)) {
+        say("usb: no NCM control interface %u: its notifications cannot be read", u->ncm_ctrl);
         return;
+    }
     for (k = 0; (e = usbd_parse_descriptors(u->ncm_ctrl_dev, in_node, USB_DESC_ENDPOINT, k, &ep_node)) != 0; ++k)
         if ((e->endpoint.bmAttributes & 3) == 3 && (e->endpoint.bEndpointAddress & 0x80))
             break;
-    if (!e)
+    if (!e) {
+        say("usb: NCM control interface %u has no notification endpoint", u->ncm_ctrl);
         return;
+    }
     rc = usbd_open_pipe(u->ncm_ctrl_dev, e, &u->ncm_int.pipe);
     if (rc != EOK) {
         say("usb: NCM notifications %02x: %s", e->endpoint.bEndpointAddress,
@@ -1166,6 +1175,8 @@ int usb_xfer(struct usb_pipe* p, void* data, unsigned n, unsigned ms, unsigned* 
     if (!wait_done(p, ms)) {
         if (p->in)
             return ETIMEDOUT;   /* still with the stack: the next call waits for the same transfer */
+        if (p->patient && !g_closing)
+            return EAGAIN;
         usbd_abort_pipe(p->pipe);
         if (!wait_done(p, 2000)) {   /* the stack still owns the buffer: no further transfer on this pipe */
             say("usb: a transfer did not end after its abort");

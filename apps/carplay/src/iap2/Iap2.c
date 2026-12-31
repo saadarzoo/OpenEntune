@@ -576,10 +576,14 @@ int iap2_run(const struct iap2_io *io, const struct iap2_carplay *cp, int mode) 
         }
         if (ms_now() - last_poll > 1000) {
             last_poll = ms_now();
-            if (l->carplay_sent && cp->waiting &&
-                cp->waiting(cp->waiting_ctx, last_poll - l->start_at)) {
-                stalled = 1;
-                break;
+            if (l->carplay_sent && cp->waiting) {
+                const int r = cp->waiting(cp->waiting_ctx, last_poll - l->start_at);
+                if (r == 1) {
+                    stalled = 1;
+                    break;
+                }
+                if (r == 2)
+                    carplay_start(l);
             }
         }
     }

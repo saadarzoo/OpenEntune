@@ -49,11 +49,14 @@ class UsbLink {
   int muxXfer(int out, void *data, unsigned n, unsigned ms, unsigned *actual);
   int ncmSend(const unsigned char *block, unsigned n);
   void ncmReceiveLoop();
+  void ncmNotifyLoop();
 
   usb usb_{};
   std::atomic<bool> closing_{false};
   std::atomic<bool> opened_{false};
+  std::atomic<int> sending_{0};
   std::thread ncmRx_;
+  std::thread ncmNotify_;
   std::vector<unsigned char> rxBuf_;
   int lastOpenResult_ = 0;
 };

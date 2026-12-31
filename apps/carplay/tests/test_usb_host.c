@@ -17,13 +17,18 @@ static void check(int ok, const char* what)
 /* ---- the pretend iPhone ---- */
 struct usbd_device { int unused; };
 struct usbd_pipe { int unused; };
-struct usbd_urb { unsigned request, type, value, index, len, actual; void* buf; };
+struct usbd_urb { unsigned status, request, type, value, index, len, actual; void* buf; };
 struct usbd_desc_node { int unused; };
 
 static unsigned g_top = 6;            /* its highest configuration */
 static unsigned g_alt;                /* the data interface's alternate setting */
 static int g_takes_select;            /* the stack's usbd_select_interface() reaches it */
 static int g_answers_get = 1, g_takes_set = 1;
+static unsigned g_submits, g_aborts;
+static struct usbd_urb* g_io_urb;
+static struct usbd_pipe* g_io_pipe;
+static usbd_cbf_t g_io_done;
+static void* g_io_ctx;
 static unsigned g_sets, g_set_value, g_set_index, g_gets, g_ncm_index;
 
 usbd_interface_descriptor_t* usbd_interface_descriptor(struct usbd_device* d, _Uint8t cfg, _Uint8t ifc, _Uint8t alt,
@@ -88,7 +93,12 @@ int usbd_setup_vendor(struct usbd_urb* u, _Uint32t flags, _Uint16t request, _Uin
 }
 int usbd_io(struct usbd_urb* u, struct usbd_pipe* p, usbd_cbf_t f, void* h, _Uint32t t)
 {
-    (void)p; (void)f; (void)h; (void)t;
+    (void)t;
+    if (f) {   /* a bulk or interrupt transfer: stays until complete_io() or an abort */
+        ++g_submits;
+        g_io_urb = u; g_io_pipe = p; g_io_done = f; g_io_ctx = h;
+        return EOK;
+    }
     u->actual = 0;
     if (u->type == 0x81 && u->request == 0x0a) {
         ++g_gets;
@@ -107,7 +117,18 @@ int usbd_io(struct usbd_urb* u, struct usbd_pipe* p, usbd_cbf_t f, void* h, _Uin
         g_ncm_index = u->type << 16 | u->index;
     return EOK;
 }
-int usbd_urb_status(struct usbd_urb* u, _Uint32t* s, _Uint32t* n) { *s = USBD_STATUS_CMP; *n = u->actual; return EOK; }
+int usbd_urb_status(struct usbd_urb* u, _Uint32t* s, _Uint32t* n)
+{
+    *s = u->status ? u->status : USBD_STATUS_CMP;
+    *n = u->actual;
+    return EOK;
+}
+static void complete_io(unsigned status, unsigned actual)
+{
+    g_io_urb->status = status;
+    g_io_urb->actual = actual;
+    g_io_done(g_io_urb, g_io_pipe, g_io_ctx);
+}
 struct usbd_urb* usbd_alloc_urb(struct usbd_urb* l) { (void)l; return calloc(1, sizeof(struct usbd_urb)); }
 struct usbd_urb* usbd_free_urb(struct usbd_urb* u) { free(u); return 0; }
 void* usbd_alloc(size_t n) { return calloc(1, n); }
@@ -120,7 +141,7 @@ int usbd_open_pipe(struct usbd_device* d, usbd_descriptors_t* e, struct usbd_pip
     return EOK;
 }
 int usbd_close_pipe(struct usbd_pipe* p) { (void)p; return EOK; }
-int usbd_abort_pipe(struct usbd_pipe* p) { (void)p; return EOK; }
+int usbd_abort_pipe(struct usbd_pipe* p) { (void)p; ++g_aborts; complete_io(0x0a000000, 0); return EOK; }
 int usbd_connect(usbd_connect_parm_t* p, struct usbd_connection** c) { (void)p; *c = 0; return EIO; }
 int usbd_disconnect(struct usbd_connection* c) { (void)c; return EOK; }
 int usbd_attach(struct usbd_connection* c, usbd_device_instance_t* i, size_t e, struct usbd_device** d)
@@ -191,6 +212,20 @@ int main(void)
         ncm_request(&g_phone, 1, 0x80, 0, 3, b, 4);
     }
     check(g_ncm_index == (0xa1u << 16 | 3), "NCM class requests as before (in a1)");
+    {   /* the first frame waits until the iPhone reads, later ones are given up as before */
+        unsigned actual = 0;
+        unsigned char f[4] = {1, 2, 3, 4};
+        g_submits = g_aborts = 0;
+        u.ncm_out.patient = 1;
+        check(usb_xfer(&u.ncm_out, f, 4, 20, &actual) == EAGAIN && usb_xfer(&u.ncm_out, f, 4, 20, &actual) == EAGAIN &&
+                  g_submits == 1 && g_aborts == 0,
+              "a patient write stays one transfer, not aborted");
+        complete_io(USBD_STATUS_CMP, 4);
+        check(usb_xfer(&u.ncm_out, f, 4, 20, &actual) == 0 && actual == 4 && g_submits == 1 && !u.ncm_out.pending,
+              "and ends well once the iPhone reads");
+        u.ncm_out.patient = 0;
+        check(usb_xfer(&u.ncm_out, f, 4, 20, &actual) == ETIMEDOUT && g_aborts == 1, "any other write is aborted");
+    }
     usb_prefer_config(0);
     printf("test_usb_host: %s (%d checks)\n", failures ? "FAILED" : "OK", checks);
     return failures != 0;

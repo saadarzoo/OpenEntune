@@ -48,6 +48,7 @@ struct ConnectWait {
   UsbLink *link;
   bool connected;
   bool told;
+  bool repeated;
 };
 
 /* The iPhone took CarPlayStartSession but may never open the AirPlay
@@ -60,6 +61,20 @@ int connectWaitThunk(void *ctx, long long ms) {
   if (airplay_active()) {
     w->connected = true;
     return 0;
+  }
+  /* The link opened only after the request: the iPhone may have given up
+   * connecting by then, and does not try again by itself. */
+  const long long since = ncm_link_since();
+  if (since != 0 && !w->repeated) {
+    const long long open = ms_now() - since;
+    if (open < 3000) return 0;
+    w->repeated = true;
+    if (open < ms) {
+      cpLog("CarPlay: the network link opened %lld ms after "
+            "CarPlayStartSession and nothing came: asking again",
+            ms - open);
+      return 2;
+    }
   }
   if (ms < kConnectWaitMs) return 0;
   unsigned long long in = 0, out = 0;
@@ -301,7 +316,7 @@ int Session::run(std::atomic<bool> &stop) {
     cp.ncm_interface = link.ncmInterface();
     cp.right_hand_drive = g_opt.right_hand_drive;
     cp.touch_screen = 1;
-    ConnectWait wait{&link, false, false};
+    ConnectWait wait{&link, false, false, false};
     cp.waiting = &connectWaitThunk;
     cp.waiting_ctx = &wait;
     cpLogv("CarPlay USB session: address=%s mux_packet=%u ncm_if=%u",
