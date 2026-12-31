@@ -125,6 +125,9 @@ normally, so the stock update is known to be finished.
    `cleanup-log.txt` on the drive, then opens the menu as usual.
 4. Start the truck with the drive in.  The menu takes a few minutes longer to
    appear this time.  **SYSTEM INFO** should now show about 220 MB free.
+   If it still shows the old figure, restart the truck once more and look
+   again: on this radio the space was not yet released right after the
+   delete.
 5. Open **BOOT SLOT MANAGER** → **RESTORE PASSIVE SLOT**.  The screen shows
    `ACTIVE: prog2  PASSIVE: prog1`.  Choose **PROG2 BACKUP** and wait for
    **PASSIVE SLOT RESTORED**.  Both slots now hold the same stock firmware.

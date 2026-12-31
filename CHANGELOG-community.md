@@ -16,7 +16,8 @@ Radio 86100-04160, firmware 0167, OpenEntune v0.1.4 with this branch's `cp-app` 
   ROOT had 61 MB free. A file left by the stock updater, `/fs/sd0/VUPDATA_RESUME.BIN` (168,557,821 bytes), took
   the space.
 - Route that worked: back up both slots; copy that file to the USB drive and delete it from the unit
-  (`HfofshbSnnk.cleanup.ti.sh`), 222 MB free afterwards; **Restore Passive Slot** with the PROG2 backup, which
+  (`HfofshbSnnk.cleanup.ti.sh`), 222 MB free afterwards (the launcher's own `df` right after the delete still
+  showed 62,354 KB free, so the space was released later, not at once); **Restore Passive Slot** with the PROG2 backup, which
   made both slots identical stock; then **Install**, which completed.
 - After a reboot with no USB drive, CarPlay comes up with the iPhone on the truck's own USB port.
 - With the radio on Bluetooth audio: music from all speakers, Siri, Apple Maps, volume knob, and next/previous
