@@ -1,6 +1,7 @@
 # Community changelog: wired CarPlay on newer iPhones
 
-**Status: CarPlay runs on an iPhone 17 Pro Max with iOS 27.3.1. Sound and microphone do not work yet.**
+**Status (2026-12-31): CarPlay runs on an iPhone 17 Pro Max with iOS 27.3.1 and is usable day to day: picture and
+controls over USB, sound and microphone over the unit's own Bluetooth. Built-in CarPlay sound is not solved yet.**
 
 A branch of [OpenEntune](https://github.com/ColtB45/OpenEntune) by ColtB45, starting from v0.1.3 (`d852810`).
 v0.1.4 (`c8ce0d2`) was merged in on 2026-12-31; it changes no file this branch changes.
@@ -24,6 +25,44 @@ dev 1 eight times), for 10 minutes, and logs what each device accepted. Started 
 `HfofshbSnnk.sound.ti.sh`, which also saves `mix_ctl` groups and switches of all 4 cards every 6 s, and `pidin arg` and
 `sloginfo` every 30 s, so that what the unit changes when a source is selected can be seen. The listener switches
 between the unit's sources and counts the beeps: that shows which device reaches the speakers, and with which source.
+
+### In the truck, 2026-12-31 (test build 3, run from USB, 86100-04160 non-JBL)
+
+**What works**
+
+- CarPlay over USB, stable: two sessions without an error once the hub had its own power.
+- **Sound over Bluetooth.** With the unit's source on Bluetooth audio, the iPhone itself moves music, Siri and the
+  microphone to the unit's Bluetooth: all speakers, the volume knob works, Siri and Apple Maps work, the CarPlay
+  picture stays up. In the log the CarPlay media stream ends at that point, and a Siri session opens no CarPlay
+  microphone stream.
+- Unplug and replug: CarPlay is back in about 20 s from the kept pairing, without "Trust" (change 4 of test build 1).
+
+**CarPlay sound on card 3** (`AA_AUDIO_DEVICE=3,1`, launcher `HfofshbSnnk.card3.ti.sh`)
+
+- The media stream arrives at a good level (peak about 70 % of full scale) and is **heard clearly, from the front
+  speakers, only while the unit's own voice recognition session is open** (talk button; it ended when the session
+  timed out). So card 3 is the voice / interrupt channel, and what is missing is the call that opens it.
+
+**Power**
+
+- The earlier drops were power, not software: the truck's single USB port cannot feed an iPhone at 24 % battery, a
+  hub and the drive. The drive's LED went out the moment the phone was plugged in. With a 12 V charger feeding the
+  hub there were no drops.
+
+**Not working**
+
+- Steering wheel next / previous track do nothing while CarPlay is up with Bluetooth audio. They work on plain
+  Bluetooth without OpenEntune. No such key press shows in the openentuned log (APPS and HOME do).
+- The unit's volume bar is not seen over the CarPlay picture.
+- Built-in sound: see below. Callers and the CarPlay microphone path were not retested, since Bluetooth carries both.
+
+**Questions for the project**
+
+1. Which libacua call opens the voice channel on card 3 for an outside stream (`VGuide_*`, `VoiceTransfer_*`)? And
+   what makes the DSP take card 1 as the media source?
+2. Install on a unit whose slots differ (prog1: 2015 stock, prog2: 0167 stock and active, leftover
+   `/fs/sd0/VUPDATA_RESUME.BIN`): is "back up prog2, restore it to prog1 with the Boot Slot Manager, then install"
+   the right way?
 
 ### Sound test 1, result on the radio (2026-12-31, 86100-04160, non-JBL)
 
@@ -55,9 +94,7 @@ Test launcher `HfofshbSnnk.card3.ti.sh` sets `AA_AUDIO_DEVICE=3,1`, to hear CarP
   path. Question for the project: what tells the stock system to do that for navigation guidance?
 - **Callers hear nothing.** Sound VoiceIn started (list 1, dev 2, ECNR on) and gave 704 frames during a call.
   Whether they were silence is what test build 3 logs.
-- **CarPlay drops with everything on one hub.** The phone stopped charging and the log on the drive ends at the same
-  time, without a removal being logged. Suspected: the whole hub drops out, and openentuned, which runs from the
-  drive, goes with it.
+- **CarPlay drops with everything on one hub.** Solved: it was power, see "In the truck, 2026-12-31".
 
 ## Test build 2 (2026-12-30) - WORKS: CarPlay on the screen
 
