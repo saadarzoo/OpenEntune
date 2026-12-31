@@ -12,6 +12,8 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 OPENENTUNE_ROOT=$ROOT
+# the 8.5 image has no ntoarmv7-gcc, only the full target name
+CROSS=${CROSS:-arm-unknown-nto-qnx6.5.0eabi}
 . "$ROOT/scripts/env.sh"
 
 if ! command -v patch >/dev/null || ! command -v python3 >/dev/null ||
