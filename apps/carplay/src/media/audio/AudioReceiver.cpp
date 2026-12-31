@@ -22,6 +22,7 @@
 #include "net/Net.h"
 #include "openentune/IpcProtocol.hpp"
 #include "platform/PlatformBridge.hpp"
+#include "util/Level.hpp"
 #include "util/Log.hpp"
 #include "util/Profile.hpp"
 
@@ -45,6 +46,7 @@ struct AudioReceiver::Stream {
   int16_t prevL = 0, prevR = 0;
   bool havePrev = false;
   uint64_t packets = 0, bad = 0;
+  LevelMeter level;
   unsigned char packet[8192];
   std::vector<int16_t> out;
   std::vector<int16_t> swapped;
@@ -237,12 +239,27 @@ void AudioReceiver::process(Stream *s, const unsigned char *pkt, unsigned n) {
   finishProfile(t2, s->prof ? cpThreadCpuNs() : 0);
 }
 
+/* Tells "the iPhone sends silence" from "the sound is lost after us". */
+static void reportLevel(LevelMeter &m, int type, uint64_t packets,
+                        const std::vector<int16_t> &pcm) {
+  m.add(pcm.data(), pcm.size());
+  if (!m.due(ms_now())) return;
+  const int peak = m.take();
+  cpLogv("audio %d: %llu packets, peak %d%% of full scale%s", type,
+         (unsigned long long)packets, peak * 100 / 32767,
+         peak < 33 ? " (silent)" : "");
+}
+
 void AudioReceiver::run(Stream *s) {
   while (!s->stop.load()) {
     struct net_addr from;
     const int n = net_recvfrom(s->dataFd, s->packet, sizeof(s->packet), 50,
                                &from);
-    if (n > 0) process(s, s->packet, (unsigned)n);
+    if (n > 0) {
+      const uint64_t before = s->packets;
+      process(s, s->packet, (unsigned)n);
+      if (s->packets != before) reportLevel(s->level, s->type, s->packets, s->out);
+    }
   }
 }
 

@@ -7,6 +7,7 @@
 #include <mutex>
 #include <vector>
 
+#include "util/Level.hpp"
 #include "core/Compat.h"
 #include "media/audio/HqResample.h"
 #include "net/Net.h"
@@ -51,6 +52,7 @@ class MicSender {
   bool resample_ = false;
   hqrs hq_{};
   bool running_ = false;
+  LevelMeter level_;
   bool prof_ = false;
   uint64_t profFrames_ = 0, profPackets_ = 0, profBytes_ = 0;
   uint64_t profFeedNs_ = 0, profAeadNs_ = 0, profSendNs_ = 0;

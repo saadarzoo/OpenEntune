@@ -37,6 +37,7 @@ bool MicSender::start(const net_addr &to, const unsigned char key[32],
   timestamp_ = 0;
   counter_ = 0;
   pendingN_ = 0;
+  level_.reset();
   prof_ = cpProfileEnabled();
   profFrames_ = profPackets_ = profBytes_ = 0;
   profFeedNs_ = profAeadNs_ = profSendNs_ = 0;
@@ -119,6 +120,12 @@ void MicSender::feed(const uint8_t *data, size_t size) {
   if (!running_ || !data || size < 2) return;
   const unsigned frames = (unsigned)(size / 2);
   const int16_t *samples = reinterpret_cast<const int16_t *>(data);
+  level_.add(samples, frames);
+  if (level_.due(ms_now())) {
+    const int peak = level_.take();
+    cpLogv("mic: peak %d%% of full scale%s", peak * 100 / 32767,
+           peak < 33 ? " (silent)" : "");
+  }
   uint64_t t0 = prof_ ? cpThreadCpuNs() : 0;
   for (unsigned i = 0; i < frames; ++i) {
     if (resample_) {

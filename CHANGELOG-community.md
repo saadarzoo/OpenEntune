@@ -1,10 +1,38 @@
 # Community changelog: wired CarPlay on newer iPhones
 
+**Status: CarPlay runs on an iPhone 17 Pro Max with iOS 27.3.1. Sound and microphone do not work yet.**
+
 A branch of [OpenEntune](https://github.com/ColtB45/OpenEntune) by ColtB45, starting from v0.1.3 (`d852810`).
 It is offered back to the project: take all of it, or any part. License unchanged, GPL-3.0-only. The CarPlay code
 this changes comes from nbt_carplay by Valentin Radu; all existing notices stay as they are.
 
-## Test build 2 (2026-12-30) - NOT YET TESTED ON A RADIO
+## Test build 3 (2026-12-30) - NOT YET TESTED ON A RADIO
+
+- **Loudness in the log** (`util/Level.hpp`, audio and mic): the peak of what the iPhone sends and of what the
+  microphone gives, or `(silent)`. Separates "no sound arrives" from "sound is lost after cp-app".
+- **Run from memory** (`targets/entune-2.0/payload/HfofshbSnnk.ram.ti.sh`): a test launcher that copies the menu,
+  openentuned and cp-app to `/tmp`, so the USB drive can be pulled and the iPhone gets the only port without a hub.
+  The log is copied to the drive when it is plugged in again. Without aa-app; nothing is installed.
+
+### Open problems
+
+- **No sound from the speakers** (non-JBL Tacoma). Media and call audio arrive, card 1 dev 1 opens at 48 kHz with no
+  error or underrun, FM / AM / XM are audible, CarPlay is not. Suspected: the amplifier is not switched to this
+  path. Question for the project: what tells the stock system to do that for navigation guidance?
+- **Callers hear nothing.** Sound VoiceIn started (list 1, dev 2, ECNR on) and gave 704 frames during a call.
+  Whether they were silence is what test build 3 logs.
+- **CarPlay drops with everything on one hub.** The phone stopped charging and the log on the drive ends at the same
+  time, without a removal being logged. Suspected: the whole hub drops out, and openentuned, which runs from the
+  drive, goes with it.
+
+## Test build 2 (2026-12-30) - WORKS: CarPlay on the screen
+
+iPhone 17 Pro Max, iOS 27.3.1, Entune 86100-04160 (0167), run from USB through a hub. Picture and touch work, the
+longest logged session ran for more than 5 minutes.
+
+**Reading the NCM notifications is what fixed it.** In all 6 starts "network connected" came about 30 ms after the
+link was set up, and the first frame went out about 0.12 s later, before CarPlayStartSession. Test build 1 kept
+trying to send for 2 s at the same point and nothing was taken. The repeated request (change 3) was never needed.
 
 ### Why
 
