@@ -46,7 +46,7 @@ setup, and neither has been ruled out.
 ### Build
 
 `.github/workflows/cp-app.yml` and `scripts/build-cp-app-only.sh` build cp-app alone, without `libscreen.so.1` or a
-stock IFS. Neither has been run with the real QNX compiler yet.
+stock IFS, with luka-dev/qnx65-armv7-toolchain (GCC 8.5). It compiles and links as a QNX ARM program.
 
 ### What to look for in the log
 

@@ -30,8 +30,8 @@ jobs:
             qnx65-armv7-toolchain:8.5 sh scripts/build-cp-app-only.sh
       - name: Check that it is a QNX ARM program
         run: |
-          file dist/cp-app | tee dist/file.txt
-          grep -q "ELF 32-bit.*ARM.*ldqnx" dist/file.txt
+          file dist/cp-app | tee /tmp/file.txt
+          grep -q "ELF 32-bit.*ARM.*ldqnx" /tmp/file.txt
       - uses: actions/upload-artifact@v4
         with:
           name: cp-app-test-build-1
