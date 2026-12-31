@@ -289,7 +289,7 @@ entune-bootslot toggle            # flip persistent next-boot slot
 entune-bootslot op-toggle <usb-root> [status-file]
 entune-bootslot backup <prog1|prog2> <usb-root> [status-file]
 entune-bootslot restore <backup-slot> <target-slot> <usb-root> [status-file]
-entune-bootslot wait-commit     # wait until QSPI backup blocks are valid/stable
+entune-bootslot wait-commit     # wait until the QSPI boot record is committed/stable
 entune-bootslot auto-maintain   # guarded counter reset near IPL cycle threshold
 ```
 
@@ -304,9 +304,10 @@ filesystem, then renames it over the passive slot.  Progress uses the same
 `RUNNING|pct|message|detail` / `DONE` / `FAIL` status-file convention as
 `backup.sh`.
 
-`wait-commit` waits for the QSPI backup blocks to be valid and stable
-(used after `set` to confirm the physical flash commit, including when the
-record was already queued by an idempotent retry).  The Install/Update worker
+`wait-commit` waits for the newest SHRN boot record in the QSPI backup banks
+to be in a committed bank and stable (used after `set` to confirm the physical
+flash commit, including when the record was already queued by an idempotent
+retry).  The Install/Update worker
 captures helper output and exit status, accepts a committed record even when
 the helper returned nonzero after the logical write, and confirms the QSPI
 commit before offering Reboot Unit.

@@ -125,7 +125,7 @@ static void usage(FILE *out, const char *argv0)
             "                  back up one slot image to the USB backup folder\n"
             "  restore <backup-slot> <target-slot> <usb-root> [status-file]\n"
             "                  restore a slot backup to the passive slot\n"
-            "  wait-commit     wait until the QSPI backup blocks are valid/stable\n"
+            "  wait-commit     wait until the QSPI boot record is committed/stable\n"
             "  auto-maintain   reset boot counter when active==next and near cycle\n",
             argv0);
 }
@@ -279,56 +279,127 @@ static int read_current_side(unsigned char *out)
     return 0;
 }
 
-/* Check the eight 64 KiB QSPI backup blocks and hash their contents. */
-static int qspi_scan_state(const unsigned char *map, uint64_t *hash_out)
-{
-    uint64_t h = 1469598103934665603ull;
-    size_t i;
-    unsigned b;
-    int valid = 1;
+/*
+ * The QSPI backup window is a ring of 64 KiB banks, each holding 0x400-byte
+ * records.  A committed bank has 12 bytes of 0xEE and a 0xAAAFFFFF marker at
+ * both ends.  The newest logical backup record (SHRN) is the one with the
+ * highest sequence number in its 0x400-byte slot.
+ */
+#define QSPI_SLOT_SIZE 0x400u
+#define QSPI_SLOT_COUNT (QSPI_SCAN_LEN / QSPI_SLOT_SIZE)
+#define QSPI_REC_HDR_OFF 0x30u
+#define QSPI_REC_HDR_MAGIC 0x0056EEEEu
+#define QSPI_REC_SEQ_OFF 0x34u
+#define QSPI_REC_ID_OFF 0x40u
+#define QSPI_REC_SHRN 0x4E524853u
+#define QSPI_REC_SIDE_OFF 0x44u
+#define QSPI_BANK_MASK 0xFFFFAAAAu
 
-    for (b = 0; b < QSPI_BLOCK_COUNT; b++) {
-        const unsigned char *blk = map + (size_t)b * QSPI_BLOCK_SIZE;
-        unsigned j;
-        for (j = 0; j < 12; j++) {
-            if (blk[j] != 0xeEu)
-                valid = 0;
-            if (blk[QSPI_BLOCK_SIZE - 16u + j] != 0xeEu)
-                valid = 0;
+struct qspi_boot_record {
+    int found;
+    uint32_t seq;
+    unsigned char side;
+    unsigned slot;
+    int block_committed;
+};
+
+static uint32_t qspi_read_u32(const unsigned char *p)
+{
+    return *(const volatile uint32_t *)p;
+}
+
+static int qspi_block_committed(const unsigned char *map, unsigned b)
+{
+    const unsigned char *blk = map + (size_t)b * QSPI_BLOCK_SIZE;
+    unsigned j;
+
+    for (j = 0; j < 12; j++) {
+        if (blk[j] != 0xEEu)
+            return 0;
+        if (blk[QSPI_BLOCK_SIZE - 16u + j] != 0xEEu)
+            return 0;
+    }
+    if (qspi_read_u32(blk + 12) != QSPI_BANK_MASK)
+        return 0;
+    if (qspi_read_u32(blk + QSPI_BLOCK_SIZE - 4u) != QSPI_BANK_MASK)
+        return 0;
+    return 1;
+}
+
+static void qspi_find_boot_record(const unsigned char *map,
+                                  struct qspi_boot_record *out)
+{
+    unsigned committed[QSPI_BLOCK_COUNT];
+    unsigned b, slot;
+
+    memset(out, 0, sizeof(*out));
+    for (b = 0; b < QSPI_BLOCK_COUNT; b++)
+        committed[b] = (unsigned)qspi_block_committed(map, b);
+    for (slot = 0; slot < QSPI_SLOT_COUNT; slot++) {
+        const unsigned char *s = map + (size_t)slot * QSPI_SLOT_SIZE;
+        uint32_t hdr = qspi_read_u32(s + QSPI_REC_HDR_OFF);
+        uint32_t id = qspi_read_u32(s + QSPI_REC_ID_OFF);
+        uint32_t seq;
+        unsigned char side;
+
+        if (hdr != QSPI_REC_HDR_MAGIC || id != QSPI_REC_SHRN)
+            continue;
+        side = s[QSPI_REC_SIDE_OFF];
+        if (side != SIDE_PROG1 && side != SIDE_PROG2)
+            continue;
+        seq = qspi_read_u32(s + QSPI_REC_SEQ_OFF);
+        if (!out->found || seq > out->seq) {
+            out->found = 1;
+            out->seq = seq;
+            out->side = side;
+            out->slot = slot;
+            out->block_committed =
+                (int)committed[(slot * QSPI_SLOT_SIZE) / QSPI_BLOCK_SIZE];
         }
     }
-    for (i = 0; i < QSPI_SCAN_LEN; i++) {
-        h ^= map[i];
-        h *= 1099511628211ull;
-    }
-    *hash_out = h;
-    return valid;
 }
 
 /*
  * Backup_DataWt()/AsyncFWt() hands the update to peripheral.exe, which
- * compacts/erases the QSPI backup blocks asynchronously.  Do not return
- * until the physical flash is valid again and its content has changed.
+ * erases/writes the QSPI backup banks asynchronously.  Wait until a new
+ * SHRN record with the requested side is present in a committed bank and
+ * the sequence number is stable for three consecutive scans.
  */
-static int wait_for_qspi_commit(const unsigned char *map, uint64_t before)
+static int wait_for_qspi_commit(const unsigned char *map,
+                                const struct qspi_boot_record *before,
+                                unsigned char expected_side)
 {
-    uint64_t hash = 0, last = 0;
-    int valid = 0;
+    struct qspi_boot_record cur;
+    uint32_t last_seq = 0;
     int stable = 0;
-    int changed = 0;
+    int candidate = 0;
     int i;
 
     for (i = 0; i < 600; i++) {
-        valid = qspi_scan_state(map, &hash);
-        if (valid && hash != before) {
-            changed = 1;
-            if (stable > 0 && hash == last)
+        qspi_find_boot_record(map, &cur);
+        if (dbg_enabled && i < 5)
+            DBG("QSPI scan %d: found=%d seq=0x%08x side=0x%02x slot=%u "
+                "committed=%d\n",
+                i, cur.found, cur.seq, cur.side, cur.slot,
+                cur.block_committed);
+        if (cur.found && cur.block_committed &&
+            cur.side == expected_side &&
+            (!before->found || cur.seq > before->seq)) {
+            if (!candidate) {
+                candidate = 1;
+                DBG("QSPI commit candidate seq=0x%08x side=0x%02x slot=%u\n",
+                    cur.seq, cur.side, cur.slot);
+            }
+            if (stable > 0 && cur.seq == last_seq)
                 stable++;
             else
                 stable = 1;
-            last = hash;
-            if (stable >= 3)
+            last_seq = cur.seq;
+            if (stable >= 3) {
+                DBG("QSPI commit confirmed seq=0x%08x side=0x%02x slot=%u\n",
+                    cur.seq, cur.side, cur.slot);
                 return 0;
+            }
         } else {
             stable = 0;
         }
@@ -336,8 +407,10 @@ static int wait_for_qspi_commit(const unsigned char *map, uint64_t before)
     }
     fprintf(stderr,
             "entune-bootslot: timed out waiting for QSPI commit "
-            "(valid=%d changed=%d)\n",
-            valid, changed);
+            "(before_found=%d before_seq=0x%08x latest_seq=0x%08x "
+            "latest_side=0x%02x committed=%d)\n",
+            before->found, before->seq, cur.seq, cur.side,
+            cur.block_committed);
     return -1;
 }
 
@@ -345,10 +418,11 @@ static int write_boot_record(const struct boot_ops *ops, unsigned char *buf)
 {
     void *qspi_map = NULL;
     const unsigned char *qspi;
-    uint64_t before_hash = 0;
+    struct qspi_boot_record before;
     int rc;
     unsigned char verify[BOOT_DATA_SIZE];
 
+    memset(&before, 0, sizeof(before));
     qspi = (const unsigned char *)mmap_device_memory(
         0, QSPI_SCAN_LEN, PROT_READ | PROT_WRITE | PROT_NOCACHE, 0,
         QSPI_SCAN_BASE);
@@ -359,9 +433,11 @@ static int write_boot_record(const struct boot_ops *ops, unsigned char *buf)
         qspi = NULL;
     } else {
         qspi_map = (void *)qspi;
-        qspi_scan_state(qspi, &before_hash);
-        DBG("QSPI before write: hash=0x%016llx\n",
-            (unsigned long long)before_hash);
+        qspi_find_boot_record(qspi, &before);
+        DBG("QSPI before write: found=%d seq=0x%08x side=0x%02x slot=%u "
+            "committed=%d\n",
+            before.found, before.seq, before.side, before.slot,
+            before.block_committed);
     }
 
     rc = ops->wt(BOOT_DATA_ID, buf, 0, BOOT_DATA_SIZE);
@@ -386,7 +462,7 @@ static int write_boot_record(const struct boot_ops *ops, unsigned char *buf)
     }
 
     if (qspi_map) {
-        rc = wait_for_qspi_commit(qspi, before_hash);
+        rc = wait_for_qspi_commit(qspi, &before, buf[OFF_BOOT_SIDE]);
         munmap(qspi_map, QSPI_SCAN_LEN);
         if (rc != 0)
             return -1;
@@ -565,7 +641,8 @@ static int cmd_op_toggle(const struct boot_ops *ops, const char *usb_root,
     snprintf(logline, sizeof(logline),
              "MAINT BEGIN op=toggle active=%s next=%s counter=%u target=%s cmd=entune-bootslot op-toggle %s",
              active, next, counter, target, usb_root);
-    if (oe_log_operation(usb_root, "%s", logline) != 0) {
+    oe_op_status_write(status_path, "RUNNING", 5, "LOGGING BEGIN", folder);
+    if (oe_log_operation_in_folder(folder, "%s", logline) != 0) {
         oe_op_status_write(status_path, "FAIL", 0, "USB LOG WRITE FAILED",
                            folder);
         return 1;
@@ -573,19 +650,22 @@ static int cmd_op_toggle(const struct boot_ops *ops, const char *usb_root,
     buf[OFF_BOOT_SIDE] = strcmp(target, "prog1") == 0 ? SIDE_PROG1 : SIDE_PROG2;
     buf[OFF_ERR_RESET_CNT] = 0;
     buf[OFF_ROLLBACK_FLAG] = 1;
+    oe_op_status_write(status_path, "RUNNING", 15, "WRITING BOOT RECORD",
+                       target);
     if (write_boot_record(ops, buf) != 0) {
         snprintf(logline, sizeof(logline),
                  "MAINT RESULT op=toggle status=FAIL active=%s next=%s counter=%u target=%s error=QSPI WRITE FAILED",
                  active, next, counter, target);
-        oe_log_operation(usb_root, "%s", logline);
+        oe_log_operation_in_folder(folder, "%s", logline);
         oe_op_status_write(status_path, "FAIL", 50, "BOOT RECORD WRITE FAILED",
                            target);
         return 1;
     }
+    oe_op_status_write(status_path, "RUNNING", 85, "LOGGING RESULT", target);
     snprintf(logline, sizeof(logline),
              "MAINT RESULT op=toggle status=OK active=%s next=%s counter=0 target=%s",
              active, target, target);
-    oe_log_operation(usb_root, "%s", logline);
+    oe_log_operation_in_folder(folder, "%s", logline);
     oe_op_status_write(status_path, "DONE", 100, "NEXT BOOT SLOT UPDATED",
                        target);
     return 0;
@@ -595,10 +675,13 @@ static int wait_for_qspi_stable(int attempts)
 {
     void *qspi_map;
     const unsigned char *qspi;
-    uint64_t hash = 0, last = 0;
-    int valid = 0, stable = 0;
+    struct qspi_boot_record rec;
+    uint32_t last_seq = 0;
+    unsigned char last_side = 0;
+    int stable = 0;
     int i;
 
+    memset(&rec, 0, sizeof(rec));
     qspi_map = mmap_device_memory(0, QSPI_SCAN_LEN,
                                   PROT_READ | PROT_WRITE | PROT_NOCACHE, 0,
                                   QSPI_SCAN_BASE);
@@ -609,13 +692,14 @@ static int wait_for_qspi_stable(int attempts)
     }
     qspi = (const unsigned char *)qspi_map;
     for (i = 0; i < attempts; i++) {
-        valid = qspi_scan_state(qspi, &hash);
-        if (valid) {
-            if (stable > 0 && hash == last)
+        qspi_find_boot_record(qspi, &rec);
+        if (rec.found && rec.block_committed) {
+            if (stable > 0 && rec.seq == last_seq && rec.side == last_side)
                 stable++;
             else
                 stable = 1;
-            last = hash;
+            last_seq = rec.seq;
+            last_side = rec.side;
             if (stable >= 3) {
                 munmap(qspi_map, QSPI_SCAN_LEN);
                 return 0;
@@ -627,7 +711,9 @@ static int wait_for_qspi_stable(int attempts)
     }
     munmap(qspi_map, QSPI_SCAN_LEN);
     fprintf(stderr,
-            "entune-bootslot: QSPI commit not confirmed (valid=%d)\n", valid);
+            "entune-bootslot: QSPI commit not confirmed (found=%d "
+            "seq=0x%08x side=0x%02x slot=%u committed=%d)\n",
+            rec.found, rec.seq, rec.side, rec.slot, rec.block_committed);
     return -1;
 }
 

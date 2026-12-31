@@ -21,27 +21,28 @@ backup-camera app remains a placeholder only.
 
 ## First release
 
-**v0.1.3** is the current Entune 2.0 pre-release.  For end users:
+**v0.1.4** is the current Entune 2.0 pre-release.  For end users:
 
 - [Installation guide](docs/install.md)
-- [v0.1.3 release notes](docs/release-notes-v0.1.3.md)
+- [v0.1.4 release notes](docs/release-notes-v0.1.4.md)
 - [Entune 2.0 DRA74x model ID list](docs/entune-2.0-models.md)
 
-The v0.1.3 pre-release provides two USB artifacts:
+The v0.1.4 pre-release provides two USB artifacts:
 
-- [`openentune-entune-2.0-usb-v0.1.3.img.bmap.zip`](https://github.com/ColtB45/OpenEntune/releases/download/v0.1.3/openentune-entune-2.0-usb-v0.1.3.img.bmap.zip)
+- [`openentune-entune-2.0-usb-v0.1.4.img.bmap.zip`](https://github.com/ColtB45/OpenEntune/releases/download/v0.1.4/openentune-entune-2.0-usb-v0.1.4.img.bmap.zip)
   — balenaEtcher extended image with `.meta/image.bmap` and `.meta/manifest.json`
-- [`openentune-entune-2.0-usb-v0.1.3.files.tar.gz`](https://github.com/ColtB45/OpenEntune/releases/download/v0.1.3/openentune-entune-2.0-usb-v0.1.3.files.tar.gz)
+- [`openentune-entune-2.0-usb-v0.1.4.files.tar.gz`](https://github.com/ColtB45/OpenEntune/releases/download/v0.1.4/openentune-entune-2.0-usb-v0.1.4.files.tar.gz)
   — manual FAT32 copy alternative
 
 Download the `.img.bmap.zip`, then in balenaEtcher choose **Flash from file**
 and select it.  Do not use **Flash from URL**, because it does not use the bmap
-sparse mode.  The v0.1.2 and v0.1.1 releases and tags remain for
-source/history, but their USB image assets have been withdrawn; v0.1.3
+sparse mode.  The v0.1.3, v0.1.2 and v0.1.1 releases and tags remain for
+source/history, but their USB image assets have been withdrawn; v0.1.4
 supersedes them and includes the required root-level `boot.sh`, firmware 0167
 fixes, input/HOME handoff fixes, the projection-window visibility latency fix,
-and the prog1 install free-space recovery flow.  The historical v0.1.0 tag
-remains available for source history.
+the prog1 install free-space recovery flow, and the boot-slot QSPI
+commit/USB-logging fix.  The historical v0.1.0 tag remains available for
+source history.
 No manual FAT32 formatting, extraction, or file copying is needed when using
 the image.  Source tags and build instructions remain in
 [docs/building.md](docs/building.md).
@@ -109,6 +110,18 @@ Screenshots and hardware setup from the verified Entune 2.0 unit (Panasonic 13.5
   </tr>
 </table>
 
+## Videos
+
+OpenEntune demo clips from the verified Entune 2.0 unit:
+
+https://github.com/user-attachments/assets/b865b920-b692-444b-8e33-eabf18f3538f
+
+**OpenEntune installer boot from the USB menu**
+
+https://github.com/user-attachments/assets/7a4b94cc-ebc9-4209-bebc-c3dd58bab224
+
+**Android Auto startup with an early OpenEntune build**
+
 ## Support status
 
 | Target / feature | Status |
@@ -159,8 +172,10 @@ external inputs each build step needs from your own unit or firmware image.
 
 ## Quick start
 
-1. To install the prebuilt release on an Entune 2.0 unit, follow
-   [docs/install.md](docs/install.md).
+1. Before installing, update the Entune unit to the latest available official
+   Toyota stock firmware for its exact model ID, confirm it boots normally,
+   then follow [docs/install.md](docs/install.md) to back up and install the
+   prebuilt release.
 2. Read [docs/hardware.md](docs/hardware.md) and
    [docs/entune-2.0.md](docs/entune-2.0.md) before touching a unit.
 3. To build from source, set up the QNX 6.5 ARMv7 toolchain and run the build:
@@ -197,6 +212,10 @@ The resulting binaries, payload tree, and hooked IFS image are written under
 * Never run `pidin fds` on the target and never touch `/dev/i2c4`.
   See [docs/entune-2.0.md](docs/entune-2.0.md) for the full list of hardware
   and resource-manager traps.
+* Update stock firmware **before** installing OpenEntune.  For the Panasonic
+  13.5CY Entune 2.0 family, the final known firmware set is T-SB-0045-22 Rev1
+  (June 2022), and Toyota retired Entune App Suite services in October 2023.
+  See [docs/install.md](docs/install.md#before-you-begin-update-stock-firmware-first).
 * Firmware update slot swapping is intentionally not reverse-engineered.  A
   stock firmware update may replace the hooked IFS; re-apply only after
   verifying the new stock image.  See

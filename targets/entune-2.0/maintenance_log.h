@@ -22,6 +22,10 @@ int oe_ensure_dir(const char *path);
  * on success.  Callers must log BEGIN before changing anything. */
 int oe_log_operation(const char *usb_root, const char *fmt, ...);
 
+/* Append one line to <folder>/logs/maintenance.log when the backup folder has
+ * already been validated with oe_backup_folder_ready(). */
+int oe_log_operation_in_folder(const char *folder, const char *fmt, ...);
+
 #ifdef __cplusplus
 }
 #endif

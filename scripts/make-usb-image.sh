@@ -20,7 +20,7 @@ set -eu
 SRC=${1:?usage: scripts/make-usb-image.sh <usb-tree> <output.img.zip> [size-mib] [version]}
 OUT_ZIP=${2:?usage: scripts/make-usb-image.sh <usb-tree> <output.img.zip> [size-mib] [version]}
 SIZE_MIB=${3:-6960}
-VERSION=${4:-${IMAGE_VERSION:-v0.1.3}}
+VERSION=${4:-${IMAGE_VERSION:-v0.1.4}}
 
 if [ ! -d "$SRC" ]; then
     echo "ERROR: USB tree not found: $SRC" >&2

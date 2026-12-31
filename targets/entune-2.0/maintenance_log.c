@@ -87,32 +87,48 @@ int oe_backup_folder_ready(const char *usb_root, char *out, size_t outsz)
     return 0;
 }
 
-int oe_log_operation(const char *usb_root, const char *fmt, ...)
+static int log_operation_v(const char *folder, const char *fmt, va_list ap)
 {
-    char folder[256];
     char path[320];
     char line[768];
-    va_list ap;
     FILE *f;
 
-    if (oe_backup_folder_ready(usb_root, folder, sizeof(folder)) != 0)
-        return -1;
+    if (!folder || !*folder) return -1;
     snprintf(path, sizeof(path), "%s/logs/maintenance.log", folder);
-    va_start(ap, fmt);
     vsnprintf(line, sizeof(line), fmt, ap);
-    va_end(ap);
     f = fopen(path, "a");
     if (!f) return -1;
     fprintf(f, "%s\n", line);
     fflush(f);
-    {
-        int fd = fileno(f);
-        if (fd >= 0) fsync(fd);
-    }
     if (ferror(f)) {
         fclose(f);
         return -1;
     }
     fclose(f);
     return 0;
+}
+
+int oe_log_operation_in_folder(const char *folder, const char *fmt, ...)
+{
+    va_list ap;
+    int rc;
+
+    va_start(ap, fmt);
+    rc = log_operation_v(folder, fmt, ap);
+    va_end(ap);
+    return rc;
+}
+
+int oe_log_operation(const char *usb_root, const char *fmt, ...)
+{
+    char folder[256];
+    va_list ap;
+    int rc;
+
+    if (oe_backup_folder_ready(usb_root, folder, sizeof(folder)) != 0)
+        return -1;
+    va_start(ap, fmt);
+    rc = log_operation_v(folder, fmt, ap);
+    va_end(ap);
+    return rc;
 }

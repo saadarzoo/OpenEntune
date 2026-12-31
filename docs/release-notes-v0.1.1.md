@@ -1,7 +1,7 @@
 # OpenEntune v0.1.1 — Entune 2.0 release (pre-release)
 
 > **USB image assets withdrawn:** The v0.1.1 USB artifacts have been removed.
-> Use the [v0.1.3 pre-release](https://github.com/ColtB45/OpenEntune/releases/tag/v0.1.3)
+> Use the [v0.1.4 pre-release](https://github.com/ColtB45/OpenEntune/releases/tag/v0.1.4)
 > for USB installation.  This page and the v0.1.1 source tag are retained for
 > historical reference.
 

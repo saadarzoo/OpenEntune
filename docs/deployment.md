@@ -467,6 +467,14 @@ This resets matching accessory USB devices and returns; see
 
 ## 7. Firmware updates
 
+Prefer updating stock firmware **before** installing OpenEntune.  For the
+Panasonic 13.5CY Entune 2.0 family, the latest known official firmware set is
+**T-SB-0045-22 Rev1** (June 2022); no newer Entune 2.0 firmware update bulletin
+has been identified, and Toyota retired Entune App Suite services in October
+2023.  See
+[install.md](install.md#before-you-begin-update-stock-firmware-first) for the
+pre-install update guidance and backup order.
+
 **Firmware update slot swapping is intentionally not reverse-engineered.**
 OpenEntune does not implement or automate manufacturer firmware updates and
 does not know how a given stock update selects or swaps `/prog1`/`prog2`.

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Assemble the public Entune 2.0 USB release asset for a tagged version.
 #
-# Usage: scripts/make-release.sh v0.1.3
+# Usage: scripts/make-release.sh v0.1.4
 # Requires the tagged commit to be clean and the binaries already built in
 # $OPENENTUNE_BUILD, bmap-tools, dosfstools, and loop-mount privileges (sudo)
 # for the balenaEtcher USB image.  No personal SSH key or payload tarball is
@@ -14,7 +14,7 @@ if [ -z "${OPENENTUNE_ROOT:-}" ]; then
 fi
 : "${OPENENTUNE_BUILD:?source scripts/env.sh first}"
 
-VERSION=${1:?usage: scripts/make-release.sh <tag, e.g. v0.1.3>}
+VERSION=${1:?usage: scripts/make-release.sh <tag, e.g. v0.1.4>}
 if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
     echo "ERROR: working tree is not clean" >&2
     exit 1
