@@ -38,7 +38,8 @@ jobs:
         run: |
           file dist/cp-app | tee /tmp/file.txt
           grep -q "ELF 32-bit.*ARM.*ldqnx" /tmp/file.txt
+          file dist/snd-probe | grep "ELF 32-bit.*ARM.*ldqnx"
       - uses: actions/upload-artifact@v4
         with:
-          name: cp-app-test-build-3
+          name: sound-test-1
           path: dist/

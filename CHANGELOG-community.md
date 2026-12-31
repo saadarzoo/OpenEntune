@@ -16,6 +16,13 @@ this changes comes from nbt_carplay by Valentin Radu; all existing notices stay 
   **First try on the radio (2026-12-30): CarPlay did not come up in 3 starts and no log was saved. Cause unknown; do
   not use it yet.** The launcher itself ran up to its "started" line, which is after the copying.
 
+### Sound test 1 (2026-12-30) - not yet run on a radio
+
+`tools/snd_probe.c` beeps on each of the 8 playback devices in turn (card 0 dev 0 once, card 0 dev 1 twice, ... card 3
+dev 1 eight times), for 7 minutes, and logs what each device accepted. Started by the test launcher
+`HfofshbSnnk.sound.ti.sh`, which also saves `mix_ctl` groups and switches of all 4 cards. The listener switches
+between the unit's sources and counts the beeps: that shows which device reaches the speakers, and with which source.
+
 ### Open problems
 
 - **No sound from the speakers** (non-JBL Tacoma). Media and call audio arrive, card 1 dev 1 opens at 48 kHz with no

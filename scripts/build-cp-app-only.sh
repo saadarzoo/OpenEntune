@@ -43,4 +43,8 @@ sh scripts/build-cp-app.sh
 
 mkdir -p dist
 cp "$OPENENTUNE_BUILD/cp-app/cp-app.stripped" dist/cp-app
-(cd dist && sha256sum cp-app > SHA256SUMS && cat SHA256SUMS)
+# snd-probe: beeps on every sound output (tools/snd_probe.c)
+"$CROSS-gcc" -std=gnu99 -O2 -include stddef.h -mcpu=cortex-a15 -mfpu=neon-vfpv4 -mfloat-abi=softfp \
+    -o dist/snd-probe tools/snd_probe.c -L"$QNX_TARGET/armle-v7/lib" -l:libasound.so.2 -lm
+"$CROSS-strip" dist/snd-probe
+(cd dist && sha256sum cp-app snd-probe > SHA256SUMS && cat SHA256SUMS)
