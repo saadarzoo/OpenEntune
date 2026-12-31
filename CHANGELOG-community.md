@@ -13,6 +13,8 @@ this changes comes from nbt_carplay by Valentin Radu; all existing notices stay 
 - **Run from memory** (`targets/entune-2.0/payload/HfofshbSnnk.ram.ti.sh`): a test launcher that copies the menu,
   openentuned and cp-app to `/tmp`, so the USB drive can be pulled and the iPhone gets the only port without a hub.
   The log is copied to the drive when it is plugged in again. Without aa-app; nothing is installed.
+  **First try on the radio (2026-12-30): CarPlay did not come up in 3 starts and no log was saved. Cause unknown; do
+  not use it yet.** The launcher itself ran up to its "started" line, which is after the copying.
 
 ### Open problems
 
