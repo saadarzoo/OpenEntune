@@ -27,7 +27,7 @@ this changes comes from nbt_carplay by Valentin Radu; all existing notices stay 
 
 ## Test build 2 (2026-12-30) - WORKS: CarPlay on the screen
 
-iPhone 17 Pro Max, iOS 27.3.1, Entune 86100-04160 (0167), run from USB through a hub. Picture and touch work, the
+iPhone 17 Pro Max, iOS 27.3.1, Entune 86100-04160 (0167), run from USB through a hub. The picture works (touch not confirmed yet), the
 longest logged session ran for more than 5 minutes.
 
 **Reading the NCM notifications is what fixed it.** In all 6 starts "network connected" came about 30 ms after the
