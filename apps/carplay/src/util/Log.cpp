@@ -19,7 +19,9 @@ const char *g_tag = "cp";
 void logInit(const char *tag) {
   openentune_log_init(1);
   if (tag != nullptr && *tag != '\0') g_tag = tag;
-  std::setvbuf(stdout, nullptr, _IOFBF, 8192);
+  /* By line: stdout is a file here, and fully buffered nothing was seen of a
+   * run until it ended, and nothing at all of one that was killed. */
+  std::setvbuf(stdout, nullptr, _IOLBF, 1024);
 }
 
 static void cpLogWrite(const char *fmt, va_list ap) {

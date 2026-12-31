@@ -35,7 +35,7 @@ setup, and neither has been ruled out.
 4. **Keep the pairing when run from USB** (`core/Compat.c`). Without an installed payload the state folder could not
    be created, so every start was a new car to the iPhone. It now goes to `/tmp/openentune-carplay` until the radio
    reboots. An installed copy behaves as before, and nothing extra is written to the radio's storage.
-5. **Live log** (`main.cpp`). Standard output is written line by line; before, a killed run left nothing behind.
+5. **Live log** (`util/Log.cpp`). Standard output is written line by line; before, a killed run left nothing behind.
 
 ### Tests
 
