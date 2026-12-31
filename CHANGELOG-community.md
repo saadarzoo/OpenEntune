@@ -19,8 +19,9 @@ this changes comes from nbt_carplay by Valentin Radu; all existing notices stay 
 ### Sound test 1 (2026-12-30) - not yet run on a radio
 
 `tools/snd_probe.c` beeps on each of the 8 playback devices in turn (card 0 dev 0 once, card 0 dev 1 twice, ... card 3
-dev 1 eight times), for 7 minutes, and logs what each device accepted. Started by the test launcher
-`HfofshbSnnk.sound.ti.sh`, which also saves `mix_ctl` groups and switches of all 4 cards. The listener switches
+dev 1 eight times), for 10 minutes, and logs what each device accepted. Started by the test launcher
+`HfofshbSnnk.sound.ti.sh`, which also saves `mix_ctl` groups and switches of all 4 cards every 6 s, and `pidin arg` and
+`sloginfo` every 30 s, so that what the unit changes when a source is selected can be seen. The listener switches
 between the unit's sources and counts the beeps: that shows which device reaches the speakers, and with which source.
 
 ### Open problems

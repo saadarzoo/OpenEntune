@@ -1,8 +1,14 @@
 #!/bin/sh
 
-# Test launcher: the usual USB menu with a verbose log on the drive, plus
-# snd-probe (tools/snd_probe.c), which beeps on every sound output in turn for
-# 7 minutes.  Nothing is installed and nothing is written to the unit.
+# Test launcher: the usual USB menu with a verbose log on the drive, plus one
+# sound survey of 10 minutes.  Nothing is installed, nothing is written to the
+# unit.  Into /fs/U0/snd/ go:
+#   probe.txt     snd-probe (tools/snd_probe.c): beeps on every output in turn
+#   mixer.txt     mix_ctl groups and switches of all 4 cards, every 6 s
+#   procs-N.txt   pidin arg, every 30 s
+#   slog-N.txt    sloginfo, every 30 s
+#   libacua.so    the unit's own library (for its function names; not shared)
+# The seconds in probe.txt and mixer.txt count from the same start.
 
 slay -f dumper 2>/dev/null
 
@@ -10,20 +16,39 @@ OPENENTUNE_LOG_LEVEL=verbose
 OPENENTUNE_LOG_FILE=/fs/U0/oe-log.txt
 export OPENENTUNE_LOG_LEVEL OPENENTUNE_LOG_FILE
 
+O=/fs/U0/snd
+mkdir -p $O
+
 (
 	sleep 25
-	for c in 0 1 2 3 ;do
-		echo "== card $c groups"
-		mix_ctl -a $c:0 groups
-		echo "== card $c switches"
-		mix_ctl -a $c:0 switches
-	done > /fs/U0/snd-mixer.txt 2>&1
+	ls -l /dev/snd > $O/devices.txt 2>&1
+	test -f $O/libacua.so || cp /fs/sd0/libacua.so $O/libacua.so
 	sync
 	if test -x /fs/U0/snd-probe ;then
-		/fs/U0/snd-probe 420 /fs/U0/snd-probe.txt
+		/fs/U0/snd-probe 600 $O/probe.txt &
 	else
-		echo "snd-probe is not on the drive" > /fs/U0/snd-probe.txt
+		echo "snd-probe is not on the drive" > $O/probe.txt
 	fi
+	t=0
+	n=0
+	while test "$t" -lt 600 ;do
+		echo "=== at $t s" >> $O/mixer.txt
+		for c in 0 1 2 3 ;do
+			echo "== card $c groups" >> $O/mixer.txt
+			mix_ctl -a $c:0 groups >> $O/mixer.txt 2>&1
+			echo "== card $c switches" >> $O/mixer.txt
+			mix_ctl -a $c:0 switches >> $O/mixer.txt 2>&1
+		done
+		if test $((t % 30)) = 0 ;then
+			n=$((n + 1))
+			pidin arg > $O/procs-$n.txt 2>&1
+			sloginfo > $O/slog-$n.txt 2>&1
+			sync
+		fi
+		sleep 6
+		t=$((t + 6))
+	done
+	echo "survey over" >> $O/mixer.txt
 	sync
 ) &
 
