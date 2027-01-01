@@ -4,6 +4,10 @@
 iPhone 17 Pro Max on iOS 27.3.1, with no USB stick and no hub: picture over USB, sound and microphone over the
 unit's own Bluetooth. Built-in CarPlay sound is not solved yet.**
 
+**OpenEntune v0.1.5 (2026-12-31) includes the iPhone fix (NCM notifications) and the pairing fallback for USB-only
+runs, from [PR #6](https://github.com/ColtB45/OpenEntune/pull/6). Use v0.1.5 or newer; this fork's `cp-app` is no
+longer needed for newer iPhones. v0.1.5 itself has not been run on this radio yet.**
+
 **Step-by-step guide: [docs/guide-newer-iphones.md](docs/guide-newer-iphones.md).**
 The CarPlay change alone, on top of v0.1.4, is in the branch
 [`iphone-ncm-notify`](https://github.com/saadarzoo/OpenEntune/tree/iphone-ncm-notify).

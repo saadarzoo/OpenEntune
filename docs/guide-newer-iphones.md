@@ -10,9 +10,10 @@ the truck's own USB port.
 | Radio | Panasonic Entune 2.0, Toyota `86100-04160`, model ID `13TDANNA-DA11`, faceplate ID `510103` |
 | Stock firmware | 0167 (the final Toyota release for this model) |
 | Phone | iPhone 17 Pro Max, iOS 27.3.1 |
-| OpenEntune | v0.1.4, with the `cp-app` from this fork |
+| OpenEntune | v0.1.4 with the `cp-app` from this fork.  **Use v0.1.5 now**: it includes the iPhone fix |
 
-It has been done on this one radio only.  Steps 6 to 8 write to the radio.
+It has been done on this one radio only, and v0.1.5 itself has not been run on it
+yet.  Steps 6 to 8 write to the radio.
 Read [install.md](install.md) first: its safety notes apply here as well.
 
 ## What you need
@@ -35,21 +36,14 @@ Software Update screen are the release number in hexadecimal: `A7` is 167.
 ## 2. Prepare the USB drive
 
 Follow [install.md, section 1](install.md#1-prepare-the-usb-drive) with the
-OpenEntune **v0.1.4** image and balenaEtcher.
+OpenEntune **v0.1.5** (or newer) image from the
+[releases page](https://github.com/ColtB45/OpenEntune/releases) and balenaEtcher.
 
-## 3. Put this fork's `cp-app` on the drive
+## 3. No separate `cp-app` needed
 
-The `cp-app` in v0.1.4 does not get a session started with this iPhone.  The
-one built from this fork does.
-
-1. Open the fork's [Actions page](https://github.com/saadarzoo/OpenEntune/actions)
-   and the latest successful run of **cp-app**.  You need to be signed in to
-   GitHub to download from it.
-2. Download the artifact and unzip it.
-3. Copy `cp-app` from it to the root of the USB drive, replacing the one that
-   is there.
-
-To build it yourself instead, see `scripts/build-cp-app-only.sh`.
+OpenEntune v0.1.5 includes the fix for newer iPhones, so the drive is ready as
+it is.  (This guide was first followed with v0.1.4, where `cp-app` had to be
+replaced by the one from this fork.)
 
 ## 4. Start the USB menu and back up
 
@@ -92,9 +86,6 @@ the sound path.
 3. Choose **INSTALL / UPDATE** and confirm.  The bar can stay at 0 % for a
    few minutes.  Keep the engine running and the drive in.
 4. At **INSTALL COMPLETE**, choose **REBOOT UNIT** and take the drive out.
-
-The installer copies the `cp-app` that is on the drive, so the one from step
-3 is what gets installed.
 
 If the installer stops with **NOT ENOUGH ROOT SPACE FOR PROG1**, or because
 the two slots differ, do step 8 and then come back here.
